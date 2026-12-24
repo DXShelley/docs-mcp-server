@@ -46,7 +46,12 @@ const request = parseCollectionRequest(
 );
 const api = "https://api.github.com/repos/owner/repo";
 const title = `docs-collection-${request.jobId}-${request.attemptId}`;
-const workflow = { id: 9, path: ".github/workflows/collect-docs.yml", state: "active" };
+const workflow = {
+  id: 9,
+  name: "Collect public documentation",
+  path: ".github/workflows/collect-docs.yml",
+  state: "active",
+};
 function run(id = 123) {
   return {
     id,
@@ -276,6 +281,119 @@ describe("GitHub retry scopes and runner deadlines", () => {
     controller.abort();
     vi.useRealTimers();
     server.resetHandlers();
+  });
+
+  it.each(["queued", "in_progress"])(
+    "waits for the dynamic title of a newly dispatched %s run without redispatching",
+    async (status) => {
+      let posts = 0;
+      let reads = 0;
+      server.use(
+        http.post(`${api}/actions/workflows/collect-docs.yml/dispatches`, () => {
+          posts++;
+          return HttpResponse.json({ workflow_run_id: 123 });
+        }),
+        http.get(`${api}/actions/runs/123`, () =>
+          HttpResponse.json({
+            ...run(),
+            display_title: ++reads === 1 ? workflow.name : title,
+            status: reads === 1 ? status : "completed",
+            conclusion: reads === 1 ? null : "success",
+          }),
+        ),
+      );
+      const runId = await client.dispatch(request, controller.signal);
+      const pending = client.waitForRun(request, runId, controller.signal);
+      const result = expect(pending).resolves.toMatchObject({
+        runId: 123,
+        status: "completed",
+        conclusion: "success",
+      });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await result;
+      expect(posts).toBe(1);
+      expect(reads).toBe(2);
+    },
+  );
+
+  it("bounds the wait for a default title to two minutes", async () => {
+    let reads = 0;
+    server.use(
+      http.get(`${api}/actions/runs/123`, () => {
+        reads++;
+        return HttpResponse.json({
+          ...run(),
+          status: "queued",
+          display_title: workflow.name,
+        });
+      }),
+    );
+    const pending = client.getRun(request, 123, controller.signal);
+    const result = expect(pending).rejects.toMatchObject({
+      failure: {
+        code: "REMOTE_EXECUTION",
+        retryable: false,
+        message:
+          "GitHub run title did not become available within two minutes; its result cannot be imported.",
+      },
+    });
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(reads).toBe(12);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(reads).toBe(13);
+  });
+
+  it.each([
+    { workflow_id: 10 },
+    { path: ".github/workflows/another.yml" },
+    { event: "push" },
+    { head_branch: "main" },
+    { run_attempt: 2 },
+    { id: 999 },
+    { status: "completed", conclusion: "success" },
+    { display_title: `${title}-different` },
+  ])(
+    "does not defer a real identity mismatch while the title is pending (%j)",
+    async (override) => {
+      let reads = 0;
+      server.use(
+        http.get(`${api}/actions/runs/123`, () => {
+          reads++;
+          return HttpResponse.json({
+            ...run(),
+            status: "queued",
+            display_title: workflow.name,
+            ...override,
+          });
+        }),
+      );
+      await expect(client.getRun(request, 123, controller.signal)).rejects.toMatchObject({
+        failure: { code: "REMOTE_EXECUTION", retryable: false },
+      });
+      expect(reads).toBe(1);
+    },
+  );
+
+  it("stops waiting for a title when cancelled", async () => {
+    let reads = 0;
+    server.use(
+      http.get(`${api}/actions/runs/123`, () => {
+        reads++;
+        return HttpResponse.json({
+          ...run(),
+          status: "queued",
+          display_title: workflow.name,
+        });
+      }),
+    );
+    const pending = client.getRun(request, 123, controller.signal);
+    const result = expect(pending).rejects.toThrow("Title wait cancelled");
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort(new Error("Title wait cancelled"));
+    await result;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(reads).toBe(1);
   });
 
   it("respects GitHub Retry-After without creating a collection attempt", async () => {

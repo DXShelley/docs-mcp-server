@@ -47,6 +47,10 @@ const artifactSchema = z.object({
   workflow_run: z.object({ id, head_sha: z.string(), head_branch: z.string() }),
 });
 const retentionMs = 7 * 24 * 60 * 60 * 1000;
+const runTitleWaitMs = 2 * 60_000;
+
+// Internal control flow only: an unverified run never escapes getRun().
+class PendingRunTitleError extends Error {}
 
 /**
  * Applies the two-attempt budget only to completed remote collection results, never API/import errors.
@@ -108,6 +112,7 @@ export class GitHubCollectionClient {
   private readonly ref: string;
   #token: string;
   private workflowId?: number;
+  private workflowName?: string;
 
   /** @param config Validated repository/tag and the execution-only credential. */
   constructor(config: NonNullable<ReturnType<typeof getGitHubCollectionConfig>>) {
@@ -255,7 +260,12 @@ export class GitHubCollectionClient {
   async getWorkflowId(signal: AbortSignal): Promise<number> {
     if (this.workflowId !== undefined) return this.workflowId;
     const workflow = z
-      .object({ id, path: z.literal(workflowPath), state: z.literal("active") })
+      .object({
+        id,
+        name: z.string().min(1).optional(),
+        path: z.literal(workflowPath),
+        state: z.literal("active"),
+      })
       .safeParse(await this.getJson(`actions/workflows/${workflowFile}`, signal));
     if (!workflow.success)
       throw new CollectionError({
@@ -266,6 +276,7 @@ export class GitHubCollectionClient {
           "Install and enable collect-docs.yml on the repository default branch and configured release tag.",
       });
     this.workflowId = workflow.data.id;
+    this.workflowName = workflow.data.name;
     return this.workflowId;
   }
 
@@ -318,27 +329,41 @@ export class GitHubCollectionClient {
     request: CollectionRequest,
     workflowId: number,
     runAttempt: number,
+    pendingRunId?: number,
   ): RemoteCollectionRun {
     const parsed = runSchema.safeParse(value);
-    if (
-      !parsed.success ||
-      parsed.data.workflow_id !== workflowId ||
-      parsed.data.path !== workflowPath ||
-      parsed.data.event !== "workflow_dispatch" ||
-      parsed.data.head_branch !== this.ref ||
-      parsed.data.display_title !==
-        `docs-collection-${request.jobId}-${request.attemptId}` ||
-      parsed.data.run_attempt !== runAttempt
-    ) {
-      throw new CollectionError({
+    const mismatch = () =>
+      new CollectionError({
         code: "REMOTE_EXECUTION",
         stage: "github",
         retryable: false,
         message:
           "GitHub run does not match this collection workflow, tag and attempt. Its result cannot be imported.",
       });
+    if (
+      !parsed.success ||
+      parsed.data.workflow_id !== workflowId ||
+      parsed.data.path !== workflowPath ||
+      parsed.data.event !== "workflow_dispatch" ||
+      parsed.data.head_branch !== this.ref ||
+      parsed.data.run_attempt !== runAttempt
+    ) {
+      throw mismatch();
     }
     const run = parsed.data;
+    if (run.display_title !== `docs-collection-${request.jobId}-${request.attemptId}`) {
+      // GitHub initially exposes the workflow name before evaluating run-name.
+      // Only a known, bound, non-terminal run may wait for that metadata update.
+      if (
+        run.id === pendingRunId &&
+        run.display_title === this.workflowName &&
+        run.conclusion === null &&
+        ["queued", "requested", "waiting", "pending", "in_progress"].includes(run.status)
+      ) {
+        throw new PendingRunTitleError();
+      }
+      throw mismatch();
+    }
     return {
       runId: run.id,
       workflowId: run.workflow_id,
@@ -352,7 +377,14 @@ export class GitHubCollectionClient {
     };
   }
 
-  /** @param request Bound attempt. @param runId Persisted run. @param signal Cancellation. @param runAttempt Expected original attempt. @returns Verified run progress. */
+  /**
+   * Reads a bound run, waiting up to two minutes for its initial dynamic title.
+   * @param request Bound attempt.
+   * @param runId Persisted run.
+   * @param signal Cancellation.
+   * @param runAttempt Expected original attempt.
+   * @returns Run progress after its full identity has been verified.
+   */
   async getRun(
     request: CollectionRequest,
     runId: number,
@@ -360,20 +392,38 @@ export class GitHubCollectionClient {
     runAttempt = 1,
   ): Promise<RemoteCollectionRun> {
     const workflowId = await this.getWorkflowId(signal);
-    const run = this.run(
-      await this.getJson(`actions/runs/${runId}`, signal),
-      request,
-      workflowId,
-      runAttempt,
-    );
-    if (run.runId !== runId)
-      throw new CollectionError({
-        code: "REMOTE_EXECUTION",
-        stage: "github",
-        retryable: false,
-        message: "GitHub returned another run; this result cannot be imported.",
-      });
-    return run;
+    const titleDeadline = Date.now() + runTitleWaitMs;
+    while (true) {
+      try {
+        const run = this.run(
+          await this.getJson(`actions/runs/${runId}`, signal),
+          request,
+          workflowId,
+          runAttempt,
+          runId,
+        );
+        if (run.runId !== runId)
+          throw new CollectionError({
+            code: "REMOTE_EXECUTION",
+            stage: "github",
+            retryable: false,
+            message: "GitHub returned another run; this result cannot be imported.",
+          });
+        return run;
+      } catch (error) {
+        if (!(error instanceof PendingRunTitleError)) throw error;
+        const remaining = titleDeadline - Date.now();
+        if (remaining <= 0)
+          throw new CollectionError({
+            code: "REMOTE_EXECUTION",
+            stage: "github",
+            retryable: false,
+            message:
+              "GitHub run title did not become available within two minutes; its result cannot be imported.",
+          });
+        await delay(Math.min(10_000, remaining), undefined, { signal });
+      }
+    }
   }
 
   /**

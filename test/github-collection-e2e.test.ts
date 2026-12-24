@@ -48,6 +48,45 @@ describe("GitHub collection through the shared pipeline", () => {
     expect(requests).toEqual([]);
   });
 
+  it("imports the same remote run after its initial workflow title becomes available", async () => {
+    site.respond("/docs", () => new HttpResponse(null, { status: 403 }));
+    vi.spyOn(BrowserFetcher.prototype, "fetch").mockRejectedValue(
+      new HttpStatusError("Public source denied access", false, 403),
+    );
+    const runner = await mockCollectionRunner();
+    const api = "https://api.github.com/repos/owner/collection";
+    let reads = 0;
+    server.use(
+      http.get(`${api}/actions/workflows/collect-docs.yml`, () =>
+        HttpResponse.json({
+          id: 9, name: "Collect public documentation",
+          path: ".github/workflows/collect-docs.yml", state: "active",
+        }),
+      ),
+      http.get(`${api}/actions/runs/:id`, ({ params }) => {
+        const id = Number(params.id);
+        const remote = runner.runs.get(id);
+        if (!remote) return new HttpResponse(null, { status: 404 });
+        const pending = ++reads === 1;
+        return HttpResponse.json({
+          id, workflow_id: 9, path: ".github/workflows/collect-docs.yml",
+          event: "workflow_dispatch", head_branch: "collection-v1",
+          head_sha: "a".repeat(40), run_attempt: 1,
+          status: pending ? "queued" : "completed", conclusion: pending ? null : "success",
+          display_title: pending ? "Collect public documentation"
+            : `docs-collection-${remote.request.jobId}-${remote.request.attemptId}`,
+          created_at: remote.completedAt, updated_at: remote.completedAt,
+        });
+      }),
+    );
+    const job = await harness.scrape();
+    expect(job.status, job.error?.message).toBe(PipelineJobStatus.COMPLETED);
+    expect(runner.requests).toHaveLength(1);
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(await harness.search("remotequartz")).not.toHaveLength(0);
+    expect(harness.docService.collections.get(job.id)?.publishedAt).not.toBeNull();
+  });
+
   it("keeps all published content and settings after partial local failure", async () => {
     await seed();
     vi.spyOn(BrowserFetcher.prototype, "fetch").mockRejectedValue(new HttpStatusError("Source rate limited", false, 429));

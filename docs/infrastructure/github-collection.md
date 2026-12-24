@@ -45,6 +45,8 @@
 
 普通轮询间隔为十秒。六十分钟期限从 `collect` job 的实际 `started_at` 起算，排队时间和本机导入不计入；到期请求取消原运行，再按采集重试预算处理。API 暂时不可达时不能据此创建新的远程运行。
 
+GitHub 刚创建 run 时，`display_title` 可能暂时为工作流名称，随后才更新为包含 job ID 和 attempt ID 的动态标题。对于已绑定 run ID、其他身份字段匹配且仍未结束的运行，客户端每十秒重新查询同一 run，最多等待两分钟；标题通过完整校验前不返回可导入结果。其他身份字段错误、非默认标题错误和终态标题错误立即失败，等待超时不重新 dispatch。
+
 ## 采集仓库安装
 
 仓库默认分支和受保护的发布 tag 都包含 `.github/workflows/collect-docs.yml` 及同版本 `collect` 源码。GitHub 只有在默认分支已有工作流时才接受该 workflow 的 dispatch；指定 ref 使用发布 tag，不能使用浮动的 `main` 或 `@latest` 生产包。tag 的保护由仓库管理员在 ruleset 中配置，防止部署后被改指。
