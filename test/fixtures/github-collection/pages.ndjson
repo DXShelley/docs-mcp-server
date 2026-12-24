@@ -1,0 +1,2 @@
+{"url":"https://docs.example.com/guide","contentUrl":"https://docs.example.com/guide.md","depth":0,"title":"Example guide","sourceContentType":"text/markdown","contentType":"text/markdown","etag":"\"v1\"","lastModified":null,"chunks":[{"content":"A complete guide with its original chunk metadata.","types":["text"],"section":{"level":1,"path":["Guide"]}}]}
+{"url":"https://docs.example.com/guide/empty","depth":1,"title":"Empty","sourceContentType":"text/html","contentType":"text/markdown","etag":null,"lastModified":null,"chunks":[]}

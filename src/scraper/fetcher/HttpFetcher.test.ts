@@ -14,6 +14,7 @@ import {
   ScraperError,
   TlsCertificateError,
 } from "../../utils/errors";
+import { AuthenticationRequiredError, classifySourceFailure } from "../failures";
 import { FingerprintGenerator } from "./FingerprintGenerator";
 import { HttpFetcher } from "./HttpFetcher";
 import { FetchStatus } from "./types";
@@ -52,6 +53,36 @@ function scraperConfig(
 }
 
 const fetcher = new HttpFetcher(scraperConfig());
+
+describe("authentication classification", () => {
+  afterEach(() => vi.clearAllMocks());
+  it.each([200, 403])(
+    "recognizes an explicit login response with HTTP %i",
+    async (status) => {
+      const html = '<form action="/login"><input type="password"></form>';
+      if (status === 200)
+        mockedAxios.get.mockResolvedValueOnce(ok(html, { "content-type": "text/html" }));
+      else
+        mockedAxios.get.mockRejectedValueOnce(
+          httpError(status, { server: "cloudflare" }, html),
+        );
+      await expect(fetcher.fetch(PAGE_URL)).rejects.toBeInstanceOf(
+        AuthenticationRequiredError,
+      );
+    },
+  );
+  it("preserves rate limiting even when the body contains a login form and challenge", async () => {
+    mockedAxios.get.mockRejectedValueOnce(
+      httpError(
+        429,
+        { "cf-mitigated": "challenge" },
+        '<form><input type="password"></form>',
+      ),
+    );
+    const error = await fetcher.fetch(PAGE_URL).catch((failure: unknown) => failure);
+    expect(classifySourceFailure(error).code).toBe("RATE_LIMITED");
+  });
+});
 
 /** A resolved 2xx response carrying a streamed body. */
 function ok(

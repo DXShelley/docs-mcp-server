@@ -344,6 +344,7 @@ export class GitHubScraperStrategy extends BaseScraperStrategy {
   private async getResolvedAuthHeaders(
     explicitHeaders?: Record<string, string>,
   ): Promise<Record<string, string>> {
+    if (this.config.scraper.security.publicOnly) return {};
     const cacheKey = this.buildAuthCacheKey(explicitHeaders);
     if (this.resolvedAuthHeaders && this.resolvedAuthKey === cacheKey) {
       return this.resolvedAuthHeaders;

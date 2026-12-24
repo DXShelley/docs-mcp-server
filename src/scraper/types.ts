@@ -1,5 +1,6 @@
 import type { Chunk } from "../splitter/types";
 import type { ProgressCallback } from "../types";
+import type { ScrapeCompletion } from "./failures";
 
 /**
  * Represents an item in the scraping queue
@@ -55,6 +56,8 @@ export type LinkRejection =
 
 /** What a finished scrape reports beyond its progress events. */
 export interface ScrapeSummary {
+  /** Present for crawlers that account for every terminal page outcome. */
+  completion?: ScrapeCompletion;
   /**
    * Rejected links grouped by reason, most frequent first. Counts discoveries,
    * so a URL linked from several pages counts once per page.

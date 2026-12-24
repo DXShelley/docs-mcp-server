@@ -573,7 +573,13 @@ const vectorDimensionExplicit = Symbol("vectorDimensionExplicit");
 
 type ParsedAppConfig = z.infer<typeof AppConfigSchema>;
 
-export type AppConfig = Omit<ParsedAppConfig, "embeddings"> & {
+export type AppConfig = Omit<ParsedAppConfig, "embeddings" | "scraper"> & {
+  scraper: Omit<ParsedAppConfig["scraper"], "security"> & {
+    security: ParsedAppConfig["scraper"]["security"] & {
+      /** Internal runner constraint; never loaded from user configuration. */
+      publicOnly?: boolean;
+    };
+  };
   embeddings: ParsedAppConfig["embeddings"] & {
     [vectorDimensionExplicit]?: boolean;
   };
