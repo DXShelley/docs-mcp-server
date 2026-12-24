@@ -1,13 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Embeddings } from "@langchain/core/embeddings";
 import type { Database as DatabaseType } from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { storeFingerprint } from "../../test/test-helpers";
+import { parseCollectionRequest } from "../pipeline/collection/types";
 import type { ScrapeResult } from "../scraper/types";
 import type { Chunk } from "../splitter/types";
-import { type AppConfig, loadConfig } from "../utils/config";
+import { type AppConfig, loadConfig, markVectorDimensionSource } from "../utils/config";
+import type { CollectionLease } from "./CollectionStore";
 import { DocumentStore } from "./DocumentStore";
 import {
   InvalidLibraryNameError,
@@ -177,6 +180,435 @@ function embeddingsOf(store: DocumentStore): Embeddings {
  * Tests for DocumentStore with embeddings enabled
  * Uses explicit embedding configuration and tests hybrid search functionality
  */
+describe("DocumentStore - collection staging", () => {
+  let store: DocumentStore;
+  let lease: CollectionLease;
+  let versionId: number;
+  const url = "https://docs.example.com/guide";
+  beforeEach(async () => {
+    store = new DocumentStore(":memory:", configWith(""));
+    await store.initialize();
+    await store.addDocuments(
+      "lib",
+      "1",
+      0,
+      createScrapeResult("Guide", url, "publishedquartz", [], { etag: '"old"' }),
+    );
+    versionId = await store.resolveVersionId("lib", "1");
+    const request = parseCollectionRequest(
+      readFileSync("test/fixtures/github-collection/request.json", "utf8"),
+    );
+    request.jobId = randomUUID();
+    store.collections.create(versionId, {
+      request,
+      scraperOptions: request.options,
+      refresh: true,
+      phase: "local_collecting",
+      attempts: [],
+    });
+    const acquired = store.collections.acquire(request.jobId, "test", 60_000);
+    if (!acquired) throw new Error("Expected collection lease");
+    lease = acquired;
+  });
+  afterEach(async () => {
+    await store.shutdown();
+  });
+
+  const staged = () =>
+    (store as unknown as { db: DatabaseType }).db
+      .prepare(`SELECT p.url, p.etag, p.content_url, c.content, c.metadata
+    FROM collection_pages p LEFT JOIN collection_chunks c ON c.page_id = p.id
+    WHERE job_id = ? ORDER BY p.url, c.sort_order`)
+      .all(lease.jobId);
+
+  it("keeps staged replacements out of search while the published version stays available", async () => {
+    store.stageScrapeResult(lease, 0, createScrapeResult("New", url, "stagedzircon"));
+    expect(await store.findByContent("lib", "1", "stagedzircon", 10)).toEqual([]);
+    expect(await store.findByContent("lib", "1", "publishedquartz", 10)).toHaveLength(1);
+    expect(staged()).toMatchObject([{ content: "stagedzircon" }]);
+  });
+
+  it("keeps validators and content in the snapshot when refresh returns unchanged", () => {
+    store.resetStagedVersion(lease, true);
+    expect(staged()).toMatchObject([{ url, etag: '"old"', content: "publishedquartz" }]);
+  });
+
+  it("removes deleted and excluded pages only from the snapshot", async () => {
+    store.resetStagedVersion(lease, true);
+    const [page] = await store.getPagesByVersionId(versionId);
+    store.deleteStagedPage(lease, page.id);
+    expect(staged()).toEqual([]);
+    expect(await store.findByContent("lib", "1", "publishedquartz", 10)).toHaveLength(1);
+  });
+
+  it("replays pages idempotently and keeps published Markdown over competing HTML", () => {
+    const markdown = {
+      ...createScrapeResult("Markdown", url, "preferred"),
+      sourceContentType: "text/markdown",
+      contentUrl: `${url}.md`,
+    };
+    store.stageScrapeResult(lease, 0, markdown);
+    store.stageScrapeResult(lease, 0, markdown);
+    store.stageScrapeResult(lease, 0, {
+      ...createScrapeResult("HTML", url, "losing"),
+      isAdditionalRepresentation: true,
+    });
+    expect(staged()).toMatchObject([{ content: "preferred", content_url: `${url}.md` }]);
+    expect(staged()).toHaveLength(1);
+  });
+
+  it("keeps rich content when an empty additional representation arrives", () => {
+    store.stageScrapeResult(lease, 0, createScrapeResult("HTML", url, "rich"));
+    store.stageScrapeResult(lease, 0, {
+      ...createScrapeResult("Empty", url, ""),
+      chunks: [],
+      sourceContentType: "text/markdown",
+      isAdditionalRepresentation: true,
+    });
+    expect(staged()).toMatchObject([{ content: "rich" }]);
+  });
+
+  it("retires a previous spelling even when its representation loses", async () => {
+    const oldUrl = `${url}.md`;
+    await store.addDocuments(
+      "lib",
+      "1",
+      0,
+      createScrapeResult("Old", oldUrl, "duplicate"),
+    );
+    store.resetStagedVersion(lease, true);
+    const previous = (await store.getPagesByVersionId(versionId)).find(
+      (page) => page.url === oldUrl,
+    );
+    if (!previous) throw new Error("Expected previous page");
+    store.stageScrapeResult(lease, 0, {
+      ...createScrapeResult("Markdown", url, "preferred"),
+      sourceContentType: "text/markdown",
+    });
+    store.stageScrapeResult(
+      lease,
+      0,
+      {
+        ...createScrapeResult("HTML", url, "losing"),
+        isAdditionalRepresentation: true,
+      },
+      previous.id,
+    );
+    expect(staged()).toMatchObject([{ url, content: "preferred" }]);
+    expect(staged()).toHaveLength(1);
+    expect(await store.getPagesByVersionId(versionId)).toHaveLength(2);
+  });
+
+  it("rejects staging writes after cancellation", () => {
+    store.collections.cancel(lease.jobId);
+    expect(() =>
+      store.stageScrapeResult(lease, 0, createScrapeResult("Late", url, "late")),
+    ).toThrow();
+    expect(staged()).toEqual([]);
+  });
+
+  it("resolves an existing version without superseding its active collection", async () => {
+    expect(await store.resolveVersionId("lib", "1")).toBe(versionId);
+    expect(store.collections.assertLease(lease).status).toBe("running");
+  });
+
+  it("checkpoints FTS-only pages without calling an embedding provider", async () => {
+    store.stageScrapeResult(lease, 0, createAnchoredPage(url));
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    expect(store.collections.get(lease.jobId)?.state.importProgress).toEqual({
+      pagesTotal: 1,
+      pagesProcessed: 1,
+      chunksIndexed: 4,
+    });
+    expect(
+      (store as unknown as { db: DatabaseType }).db
+        .prepare(
+          "SELECT count(*) AS count FROM collection_chunks WHERE embedding IS NOT NULL",
+        )
+        .get(),
+    ).toEqual({ count: 0 });
+    expect(staged()).toHaveLength(4);
+  });
+});
+
+describe("DocumentStore - staged embedding checkpoints", () => {
+  let store: DocumentStore;
+  let lease: CollectionLease;
+  let directory: string;
+  const url = "https://example.com/Outer.java";
+  beforeEach(async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test-key");
+    mockEmbeddingDimension.value = 1536;
+    directory = mkdtempSync(join(tmpdir(), "staged-embedding-"));
+    store = new DocumentStore(
+      join(directory, "store.db"),
+      configWith("openai:text-embedding-3-small"),
+    );
+    await store.initialize();
+    const versionId = await store.resolveVersionId("lib", "1");
+    const request = parseCollectionRequest(
+      readFileSync("test/fixtures/github-collection/request.json", "utf8"),
+    );
+    request.jobId = randomUUID();
+    store.collections.create(versionId, {
+      request,
+      scraperOptions: request.options,
+      refresh: false,
+      phase: "importing",
+      attempts: [],
+    });
+    const acquired = store.collections.acquire(request.jobId, "first", 60_000);
+    if (!acquired) throw new Error("Expected collection lease");
+    lease = acquired;
+  });
+  afterEach(async () => {
+    await store.shutdown();
+    rmSync(directory, { recursive: true, force: true, maxRetries: 3 });
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("preserves empty chunks and metadata while embedding only nonempty chunks through VectorIndex", async () => {
+    store.stageScrapeResult(lease, 2, createAnchoredPage(url));
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    const embed = vi.mocked(embeddingsOf(store).embedDocuments);
+    expect(embed.mock.calls[0][0]).toHaveLength(3);
+    expect(embed.mock.calls[0][0][0]).toContain("<path>Outer</path>");
+    const rows = (store as unknown as { db: DatabaseType }).db
+      .prepare(
+        "SELECT content, metadata, length(embedding) AS bytes FROM collection_chunks ORDER BY sort_order",
+      )
+      .all() as { content: string; metadata: string; bytes: number | null }[];
+    expect(rows.map((row) => row.bytes)).toEqual([6144, null, 6144, 6144]);
+    expect(JSON.parse(rows[1].metadata)).toEqual({
+      types: ["code", "structural"],
+      level: 2,
+      path: ["Outer", "Inner"],
+    });
+  });
+
+  it("resumes after an interrupted page without repeating completed embedding requests", async () => {
+    store.stageScrapeResult(lease, 0, createScrapeResult("First", url, "first"));
+    store.stageScrapeResult(
+      lease,
+      0,
+      createScrapeResult("Second", `${url}/two`, "second"),
+    );
+    const controller = new AbortController();
+    const embed = vi.mocked(embeddingsOf(store).embedDocuments);
+    const original = embed.getMockImplementation();
+    if (!original) throw new Error("Expected provider implementation");
+    let calls = 0;
+    embed.mockImplementation(async (texts) => {
+      const vectors = await original(texts);
+      if (++calls === 2) controller.abort();
+      return vectors;
+    });
+    await expect(store.prepareStagedVersion(lease, controller.signal)).rejects.toThrow();
+    expect(store.collections.get(lease.jobId)?.state.importProgress?.pagesProcessed).toBe(
+      1,
+    );
+    await store.shutdown();
+    store = new DocumentStore(
+      join(directory, "store.db"),
+      configWith("openai:text-embedding-3-small"),
+    );
+    await store.initialize();
+    // Expired execution is reclaimed exactly as another process would reclaim it.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 60_001);
+    const resumed = store.collections.acquire(lease.jobId, "second", 60_000);
+    if (!resumed) throw new Error("Expected resumed lease");
+    lease = resumed;
+    const resumedEmbed = vi.mocked(embeddingsOf(store).embedDocuments);
+    resumedEmbed.mockClear();
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    expect(resumedEmbed).toHaveBeenCalledTimes(1);
+    expect(resumedEmbed.mock.calls[0][0][0]).toContain("second");
+    expect(store.collections.get(lease.jobId)?.state.importProgress).toEqual({
+      pagesTotal: 2,
+      pagesProcessed: 2,
+      chunksIndexed: 2,
+    });
+  });
+
+  it.each(["model", "dimension"])(
+    "reindexes checkpointed pages after a confirmed %s change",
+    async (change) => {
+      store.stageScrapeResult(lease, 0, createScrapeResult("First", url, "first"));
+      await store.prepareStagedVersion(lease, new AbortController().signal);
+      store.collections.release(lease);
+      await store.shutdown();
+      const config = configWith(
+        change === "model"
+          ? "openai:text-embedding-3-large"
+          : "openai:text-embedding-3-small",
+      );
+      if (change === "dimension") {
+        config.embeddings.vectorDimension = 3072;
+        markVectorDimensionSource(config, true);
+      }
+      store = new DocumentStore(join(directory, "store.db"), config);
+      await expect(store.initialize()).rejects.toThrow(/model|dimension/i);
+      await store.resolveModelChange();
+      const resumed = store.collections.acquire(lease.jobId, "new-model", 60_000);
+      if (!resumed) throw new Error("Expected resumed lease");
+      lease = resumed;
+      const embed = vi.mocked(embeddingsOf(store).embedDocuments);
+      embed.mockClear();
+      await store.prepareStagedVersion(lease, new AbortController().signal);
+      expect(embed).toHaveBeenCalledTimes(1);
+      expect(
+        (store as unknown as { db: DatabaseType }).db
+          .prepare("SELECT length(embedding) AS bytes FROM collection_chunks")
+          .get(),
+      ).toEqual({ bytes: 3072 * 4 });
+    },
+  );
+
+  it("reuses complete snapshot embeddings for unchanged pages", async () => {
+    const versionId = store.collections.get(lease.jobId)?.versionId;
+    if (versionId == null) throw new Error("Expected version");
+    await store.addDocumentsByVersionId(versionId, 0, createAnchoredPage(url));
+    store.resetStagedVersion(lease, true);
+    const embed = vi.mocked(embeddingsOf(store).embedDocuments);
+    embed.mockClear();
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    expect(embed).not.toHaveBeenCalled();
+    expect(store.collections.get(lease.jobId)?.state.importProgress?.pagesProcessed).toBe(
+      1,
+    );
+  });
+
+  async function readyForPublication(): Promise<number> {
+    const versionId = store.collections.get(lease.jobId)?.versionId;
+    if (versionId == null) throw new Error("Expected target version");
+    await store.addDocumentsByVersionId(
+      versionId,
+      0,
+      createScrapeResult("Old", url, "publishedquartz"),
+    );
+    await store.storeScraperOptions(versionId, {
+      url: "https://old.example.com",
+      library: "lib",
+      version: "1",
+    });
+    store.stageScrapeResult(lease, 0, createScrapeResult("New", url, "stagedzircon"));
+    store.collections.save(lease, {
+      completion: { reason: "queue-exhausted", outcomes: { stored: 1 }, failures: [] },
+    });
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    return versionId;
+  }
+
+  it("rolls back body, FTS, vectors, source settings and completion after old content was deleted", async () => {
+    const versionId = await readyForPublication();
+    await store.addDocuments(
+      "other",
+      "2",
+      0,
+      createScrapeResult("Other", "https://other.example.com", "unrelated"),
+    );
+    const db = (store as unknown as { db: DatabaseType }).db;
+    const oldRows = db.prepare("SELECT * FROM documents ORDER BY id").all();
+    const oldVectors = db
+      .prepare("SELECT rowid, embedding FROM documents_vec ORDER BY rowid")
+      .all();
+    const oldJob = store.collections.get(lease.jobId);
+    const oldVersion = await store.getVersionById(versionId);
+    db.exec(`CREATE TRIGGER fail_publication BEFORE INSERT ON documents
+      WHEN NEW.content = 'stagedzircon' BEGIN SELECT RAISE(ABORT, 'publication fault'); END`);
+    expect(() => store.publishStagedVersion(lease)).toThrow("publication fault");
+    expect(db.prepare("SELECT * FROM documents ORDER BY id").all()).toEqual(oldRows);
+    expect(
+      db.prepare("SELECT rowid, embedding FROM documents_vec ORDER BY rowid").all(),
+    ).toEqual(oldVectors);
+    expect(await store.getVersionById(versionId)).toEqual(oldVersion);
+    expect(store.collections.get(lease.jobId)).toEqual(oldJob);
+    expect(
+      db
+        .prepare(
+          "SELECT rowid FROM documents_fts WHERE documents_fts MATCH 'publishedquartz'",
+        )
+        .all(),
+    ).toHaveLength(1);
+    expect(
+      db
+        .prepare(
+          "SELECT rowid FROM documents_fts WHERE documents_fts MATCH 'stagedzircon'",
+        )
+        .all(),
+    ).toEqual([]);
+    expect(await store.findByContent("other", "2", "unrelated", 10)).toHaveLength(1);
+    db.exec("DROP TRIGGER fail_publication");
+    expect(store.publishStagedVersion(lease)).toBe("published");
+    expect(await store.findByContent("lib", "1", "stagedzircon", 10)).toHaveLength(1);
+  });
+
+  it("commits content and completion together and makes publication replay a no-op", async () => {
+    const versionId = await readyForPublication();
+    expect(store.publishStagedVersion(lease)).toBe("published");
+    const db = (store as unknown as { db: DatabaseType }).db;
+    const rows = db.prepare("SELECT * FROM documents").all();
+    expect(store.collections.get(lease.jobId)).toMatchObject({
+      status: "completed",
+      owner: null,
+      publishedAt: expect.any(Number),
+    });
+    expect(await store.getScraperOptions(versionId)).toMatchObject({
+      sourceUrl: store.collections.get(lease.jobId)?.state.request.sourceUrl,
+    });
+    expect(store.publishStagedVersion(lease)).toBe("already-published");
+    expect(db.prepare("SELECT * FROM documents").all()).toEqual(rows);
+    expect(
+      db
+        .prepare(
+          "SELECT rowid FROM documents_fts WHERE documents_fts MATCH 'publishedquartz'",
+        )
+        .all(),
+    ).toEqual([]);
+    expect(
+      db
+        .prepare(
+          "SELECT rowid FROM documents_fts WHERE documents_fts MATCH 'stagedzircon'",
+        )
+        .all(),
+    ).toHaveLength(1);
+    expect(db.prepare("SELECT count(*) AS count FROM documents_vec").get()).toEqual({
+      count: 1,
+    });
+    expect(db.prepare("SELECT count(*) AS count FROM collection_pages").get()).toEqual({
+      count: 0,
+    });
+  });
+
+  it("refuses incomplete collections even when every received page has an embedding", async () => {
+    await readyForPublication();
+    store.collections.save(lease, {
+      completion: {
+        reason: "queue-exhausted",
+        outcomes: { stored: 1, failed: 1 },
+        failures: [
+          {
+            code: "TIMEOUT",
+            stage: "source",
+            retryable: true,
+            message: "Source timed out",
+          },
+        ],
+      },
+    });
+    expect(() => store.publishStagedVersion(lease)).toThrow(/incomplete collection/);
+    expect(await store.findByContent("lib", "1", "publishedquartz", 10)).toHaveLength(1);
+  });
+
+  it("refuses publication after a new page invalidates its embedding checkpoint", async () => {
+    await readyForPublication();
+    store.stageScrapeResult(lease, 0, createScrapeResult("Late", url, "different"));
+    expect(() => store.publishStagedVersion(lease)).toThrow(/indexing is incomplete/);
+  });
+});
+
 describe("DocumentStore - With Embeddings", () => {
   let store: DocumentStore;
   let appConfig: AppConfig;

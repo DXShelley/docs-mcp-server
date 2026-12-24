@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { CollectionFailure } from "../../scraper/failures";
 import { PageOutcome, ScrapeMode, type ScraperOptions } from "../../scraper/types";
+import { getEffectiveExclusionPatterns } from "../../scraper/utils/defaultPatterns";
 import type { AppConfig } from "../../utils/config";
 
 /** Fixed v1 resource budgets, enforced on actual streamed bytes. */
@@ -270,7 +271,7 @@ export function publicCollectionOptions(
     scrapeMode: options.scrapeMode ?? ScrapeMode.Auto,
     preserveHashes: options.preserveHashes ?? config.scraper.preserveHashes,
     includePatterns: options.includePatterns ?? [],
-    excludePatterns: options.excludePatterns ?? [],
+    excludePatterns: getEffectiveExclusionPatterns(options.excludePatterns),
     excludeSelectors: options.excludeSelectors ?? [],
   });
 }

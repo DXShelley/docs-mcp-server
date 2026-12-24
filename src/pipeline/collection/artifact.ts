@@ -202,14 +202,15 @@ async function* lines(stream: Readable, signal?: AbortSignal): AsyncGenerator<Bu
  * Scans every byte and record before any import, validating exact run/request association.
  * @param file Private downloaded ZIP.
  * @param request The bound original request.
- * @param run Exact run and producer expected by the consumer.
+ * @param run Exact run and an optional explicitly pinned producer version.
  * @param signal Cancels validation.
  * @returns The complete, verified manifest (failed results remain available for diagnosis).
  */
 export async function validateCollectionArtifact(
   file: string,
   request: CollectionRequest,
-  run: Pick<CollectionManifest, "runId" | "runAttempt" | "headSha" | "producerVersion">,
+  run: Pick<CollectionManifest, "runId" | "runAttempt" | "headSha"> &
+    Partial<Pick<CollectionManifest, "producerVersion">>,
   signal?: AbortSignal,
 ): Promise<CollectionManifest> {
   const zip = await openZip(file);

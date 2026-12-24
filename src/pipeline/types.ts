@@ -1,5 +1,8 @@
+import type { CollectionFailure } from "../scraper/failures";
 import type { ScraperOptions, ScraperProgressEvent } from "../scraper/types";
+import type { CollectionLease } from "../store/CollectionStore";
 import type { VersionStatus } from "../store/types";
+import type { CollectionPhase } from "./collection/types";
 
 /**
  * Represents the possible states of a pipeline job.
@@ -84,6 +87,14 @@ export interface PipelineJob {
   sourceUrl: string | null;
   /** Stored scraper options for reproducibility. */
   scraperOptions: ScraperOptions | null;
+  /** Managed collection phase; historical ordinary jobs omit it. */
+  phase?: CollectionPhase;
+  /** Number of remote collection attempts already created, excluding API/import retries. */
+  attempt?: number;
+  /** Local indexing checkpoints, separate from collection page counts. */
+  importProgress?: { pagesProcessed: number; pagesTotal: number; chunksIndexed: number };
+  /** Sanitized terminal failure or recoverable GitHub connection diagnostic. */
+  failure?: CollectionFailure;
 }
 
 /**
@@ -116,4 +127,8 @@ export interface InternalPipelineJob
   resolveCompletion: () => void;
   /** Rejector function for the completion promise. */
   rejectCompletion: (reason?: unknown) => void;
+  /** Uses durable staging and publication rather than page-by-page replacement. */
+  managed?: boolean;
+  /** The current database execution fence, held only in the executor. */
+  collectionLease?: CollectionLease;
 }

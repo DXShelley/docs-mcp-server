@@ -45,6 +45,18 @@ A chunk row holds the chunk's text, its position in the page (`sort_order`, star
 
 A page that exists but yields no chunks is recorded without them (`addEmptyPage`), which clears what it held before.
 
+## 受控采集的暂存与发布
+
+`CollectionStore` 使用 `DocumentStore` 的同一个数据库连接，保存任务、远程尝试、执行租约和取消决定。`collection_pages` 与 `collection_chunks` 保存待发布页面和分块，没有 FTS 或 vector 触发器，搜索和页面读取只访问已发布的 `pages` 与 `documents`。新建的受控版本在首次发布前不参与自动版本选择；已有版本继续使用已发布页面。
+
+`resetStagedVersion` 清空本次暂存，刷新时在事务内复制已发布页面、validator、metadata 和 embedding。304 保留快照，删除和排除只修改暂存。`stageCollectionPage` 与普通页面写入使用相同的 Markdown 表示优先级，同一页面重放替换其暂存分块。远程整版本采集重新建立暂存，不携带旧页面 ID 或条件请求 validator。
+
+`prepareStagedVersion` 逐页调用现有 `VectorIndex.embedPageChunks`，沿用 provider、批次、重试、维度检测和 padding 规则。每页的 embedding 与 checkpoint 同事务提交；checkpoint 记录模型身份和数据库向量维度。恢复跳过已完成页面，模型或维度变化后重新生成暂存向量。空 chunk 保留 metadata 与顺序，不生成向量。
+
+`publishStagedVersion` 在一个同步 `IMMEDIATE` 事务内校验完整性、产物有效期、执行租约和索引身份，删除目标版本旧页面及分块，写入新页面、分块和 embedding，更新来源设置，并把同一任务标记为 completed。现有触发器同步更新 FTS、vector 和页面分块计数。事务中没有外部请求或 embedding 等待；任何失败都回滚旧正文、索引、来源与任务状态。成功后清理暂存，再在提交之后发送 `LIBRARY_CHANGE`。重复调用同一已发布任务返回 `already-published`。
+
+暂存期间需要同时容纳旧版本和新正文/向量；刷新快照也占用额外空间。原子发布会增加 WAL 并持有写锁，不能通过分批覆盖旧版本节省空间。应预留暂存、索引和发布 WAL 的磁盘余量；删除暂存会产生可复用空闲页，不立即缩小数据库文件。
+
 ## Search indexes
 
 Triggers on `documents` keep both indexes in step with the chunks, so code that writes chunks never touches the indexes directly.

@@ -1,13 +1,25 @@
 import { existsSync, statSync } from "node:fs";
 import type { Database as DatabaseType } from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
+import {
+  CollectionError,
+  type CollectionPage,
+  collectionFingerprint,
+} from "../pipeline/collection/types";
 import type { ScrapeResult, ScraperOptions } from "../scraper/types";
 import { withoutRunOnlyOptions } from "../scraper/types";
+import type { Chunk } from "../splitter/types";
 import type { AppConfig } from "../utils/config";
 import { logger } from "../utils/logger";
 import { MimeTypeUtils } from "../utils/mimeTypeUtils";
 import { compareVersionsDescending } from "../utils/version";
 import { applyMigrations, assertMigrationsApplied } from "./applyMigrations";
+import {
+  type CollectionLease,
+  CollectionLeaseError,
+  type CollectionState,
+  CollectionStore,
+} from "./CollectionStore";
 import {
   escapeLikePattern,
   parseMetadata,
@@ -109,6 +121,8 @@ interface PageIdRow {
  * libraries, enabling version-specific document retrieval and searches.
  */
 export class DocumentStore {
+  /** Durable collection state shares the document connection and its publication transaction. */
+  readonly collections: CollectionStore;
   private readonly config: AppConfig;
   private readonly dbPath: string;
   private readonly db: DatabaseType;
@@ -172,6 +186,7 @@ export class DocumentStore {
     // Only establish database connection in constructor. Read-only, SQLite
     // itself refuses any write, so a code path that still writes fails loudly.
     this.db = openDatabase(dbPath, this.readOnly ? { readonly: true } : {});
+    this.collections = new CollectionStore(this.db);
     this.vectorIndex = new VectorIndex(this.db, appConfig, { readOnly: this.readOnly });
   }
 
@@ -276,6 +291,8 @@ export class DocumentStore {
          FROM versions v
          JOIN libraries l ON v.library_id = l.id
          WHERE l.name = ?
+         AND (EXISTS (SELECT 1 FROM pages p WHERE p.version_id = v.id)
+           OR NOT EXISTS (SELECT 1 FROM collection_jobs j WHERE j.version_id = v.id AND j.published_at IS NULL))
          ORDER BY v.name`,
       ),
       checkExists: this.db.prepare<[string, string]>(
@@ -696,7 +713,7 @@ export class DocumentStore {
     library: string,
     version: string,
     policy: ExistingTargetPolicy,
-    options?: { markQueued?: boolean },
+    options?: { markQueued?: boolean; collection?: CollectionState },
   ): Promise<ResolvedVersion> {
     // Last point every write passes through: apply the single version label
     // contract here so an entry point that forgets to normalize cannot create a
@@ -723,6 +740,17 @@ export class DocumentStore {
           `Failed to resolve version_id for library: ${quoteName(library)}, version: ${quoteName(version)}`,
         );
       }
+      // Claim rejection above must not cancel the work it conflicts with.
+      if (options?.markQueued || options?.collection)
+        for (const job of this.collections.listByVersion(versionIdRow.id)) {
+          if (["queued", "running"].includes(job.status))
+            this.collections.cancel(job.id, "superseded");
+        }
+      if (options?.collection)
+        this.collections.create(versionIdRow.id, {
+          ...options.collection,
+          request: { ...options.collection.request, library: libraryRow.displayName },
+        });
       if (options?.markQueued) {
         // Reserve the version for the job being enqueued, inside the claim
         // transaction: a concurrent renameLibrary sees an active status and
@@ -1178,6 +1206,392 @@ export class DocumentStore {
     } catch (error) {
       throw new ConnectionError("Failed to query library versions", error);
     }
+  }
+
+  /**
+   * Resets a collection without changing published content, optionally copying a refresh snapshot.
+   * @param lease Current execution token.
+   * @param snapshot Copy the target's pages, validators and chunks for conditional refresh.
+   */
+  resetStagedVersion(lease: CollectionLease, snapshot = false): void {
+    this.collections.transaction(lease, (job) => {
+      this.db.prepare("DELETE FROM collection_pages WHERE job_id = ?").run(job.id);
+      if (!snapshot) return;
+      this.db
+        .prepare(`INSERT INTO collection_pages
+        (job_id, url, content_url, title, depth, source_content_type, content_type, etag, last_modified)
+        SELECT ?, url, content_url, title, depth, source_content_type, content_type, etag, last_modified
+        FROM pages WHERE version_id = ?`)
+        .run(job.id, job.versionId);
+      this.db
+        .prepare(`INSERT INTO collection_chunks(page_id, sort_order, content, metadata, embedding)
+        SELECT staged.id, d.sort_order, d.content, d.metadata, CASE WHEN ? THEN d.embedding ELSE NULL END
+        FROM pages p JOIN documents d ON d.page_id = p.id
+        JOIN collection_pages staged ON staged.job_id = ? AND staged.url = p.url
+        WHERE p.version_id = ?`)
+        .run(Number(this.vectorIndex.isEnabled), job.id, job.versionId);
+      const identity = this.collectionIndexIdentity();
+      this.db
+        .prepare(`UPDATE collection_pages SET indexed = 1, indexed_identity = ?
+        WHERE job_id = ? AND NOT EXISTS (SELECT 1 FROM collection_chunks c WHERE c.page_id = collection_pages.id
+          AND length(c.content) > 0 AND (? = 1 AND (c.embedding IS NULL OR length(c.embedding) != ?)))`)
+        .run(
+          identity,
+          job.id,
+          Number(this.vectorIndex.isEnabled),
+          this.vectorIndex.dimension * 4,
+        );
+    });
+  }
+
+  /**
+   * Stages a parsed page using the same representation precedence as ordinary writes.
+   * @param lease Current execution token.
+   * @param page Parsed local or validated remote page.
+   * @param previousPageId Published page whose old identity a refresh supersedes.
+   */
+  stageCollectionPage(
+    lease: CollectionLease,
+    page: CollectionPage,
+    previousPageId?: number,
+  ): void {
+    this.collections.transaction(lease, (job) => {
+      const current = this.db
+        .prepare(
+          "SELECT id, source_content_type FROM collection_pages WHERE job_id = ? AND url = ?",
+        )
+        .get(job.id, page.url) as PageIdRow | undefined;
+      if (previousPageId !== undefined) {
+        this.db
+          .prepare(`DELETE FROM collection_pages WHERE job_id = ? AND url != ? AND url IN
+          (SELECT url FROM pages WHERE id = ? AND version_id = ?)`)
+          .run(job.id, page.url, previousPageId, job.versionId);
+      }
+      const storedHasContent =
+        current &&
+        page.chunks.length === 0 &&
+        page.isAdditionalRepresentation &&
+        this.db
+          .prepare("SELECT 1 FROM collection_chunks WHERE page_id = ? LIMIT 1")
+          .get(current.id);
+      if (
+        storedHasContent ||
+        losesToStoredRepresentation(
+          current,
+          page.sourceContentType,
+          page.isAdditionalRepresentation,
+        )
+      )
+        return;
+      this.db
+        .prepare(`INSERT INTO collection_pages
+        (job_id, url, content_url, title, depth, source_content_type, content_type, etag, last_modified)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(job_id, url) DO UPDATE SET content_url = excluded.content_url,
+          title = excluded.title, depth = excluded.depth, source_content_type = excluded.source_content_type,
+          content_type = excluded.content_type, etag = excluded.etag, last_modified = excluded.last_modified,
+          indexed = 0, indexed_identity = NULL`)
+        .run(
+          job.id,
+          page.url,
+          page.contentUrl ?? null,
+          page.title,
+          page.depth,
+          page.sourceContentType,
+          page.contentType,
+          page.etag,
+          page.lastModified,
+        );
+      const stored = this.db
+        .prepare("SELECT id FROM collection_pages WHERE job_id = ? AND url = ?")
+        .get(job.id, page.url) as { id: number };
+      this.db.prepare("DELETE FROM collection_chunks WHERE page_id = ?").run(stored.id);
+      const insert = this.db.prepare(`INSERT INTO collection_chunks
+        (page_id, sort_order, content, metadata) VALUES (?, ?, ?, ?)`);
+      page.chunks.forEach((chunk, index) => {
+        insert.run(
+          stored.id,
+          index,
+          chunk.content,
+          JSON.stringify({
+            types: chunk.types,
+            level: chunk.section.level,
+            path: chunk.section.path,
+          } satisfies DbChunkMetadata),
+        );
+      });
+    });
+  }
+
+  /**
+   * Stages existing scraper output without embedding or publishing it.
+   * @param lease Current execution token.
+   * @param depth Crawl depth.
+   * @param result Existing parsed and split result.
+   * @param previousPageId Published page superseded by this result.
+   */
+  stageScrapeResult(
+    lease: CollectionLease,
+    depth: number,
+    result: ScrapeResult,
+    previousPageId?: number,
+  ): void {
+    this.stageCollectionPage(
+      lease,
+      {
+        url: result.url,
+        contentUrl: result.contentUrl,
+        title: result.title || "",
+        depth,
+        sourceContentType: result.sourceContentType || result.contentType || null,
+        contentType: result.contentType || result.sourceContentType || null,
+        etag: result.etag || null,
+        lastModified: result.lastModified || null,
+        isAdditionalRepresentation: result.isAdditionalRepresentation,
+        chunks: result.chunks,
+      },
+      previousPageId,
+    );
+  }
+
+  /**
+   * Removes a deleted or excluded refresh page only from its collection snapshot.
+   * @param lease Current execution token.
+   * @param pageId Published page ID supplied by the refresh queue.
+   */
+  deleteStagedPage(lease: CollectionLease, pageId: number): void {
+    this.collections.transaction(lease, (job) => {
+      this.db
+        .prepare(`DELETE FROM collection_pages WHERE job_id = ? AND url IN
+        (SELECT url FROM pages WHERE id = ? AND version_id = ?)`)
+        .run(job.id, pageId, job.versionId);
+    });
+  }
+
+  private collectionIndexIdentity(): string {
+    this.vectorIndex.checkModelChange();
+    return this.vectorIndex.isEnabled
+      ? JSON.stringify([this.vectorIndex.currentIdentity(), this.vectorIndex.dimension])
+      : "fts";
+  }
+
+  /**
+   * Indexes one staged page at a time using the existing embedding rules and durable checkpoints.
+   * @param lease Current execution token, rechecked after every external request.
+   * @param signal Stops before the next page or checkpoint; completed pages survive restart.
+   * @param onProgress Reports each committed local indexing checkpoint.
+   * @returns Resolves when every staged page is ready for publication.
+   */
+  async prepareStagedVersion(
+    lease: CollectionLease,
+    signal: AbortSignal,
+    onProgress?: () => Promise<void>,
+  ): Promise<void> {
+    const identity = this.collectionIndexIdentity();
+    this.collections.transaction(lease, (job) => {
+      this.db
+        .prepare(`UPDATE collection_chunks SET embedding = NULL WHERE page_id IN
+        (SELECT id FROM collection_pages WHERE job_id = ? AND indexed_identity IS NOT ?)`)
+        .run(job.id, identity);
+      this.db
+        .prepare(`UPDATE collection_pages SET indexed = 0, indexed_identity = NULL
+        WHERE job_id = ? AND indexed_identity IS NOT ?`)
+        .run(job.id, identity);
+    });
+    const pages = this.db
+      .prepare(`SELECT id, url, title, indexed FROM collection_pages
+      WHERE job_id = ? ORDER BY id`)
+      .all(lease.jobId) as {
+      id: number;
+      url: string;
+      title: string;
+      indexed: number;
+    }[];
+    for (const page of pages) {
+      signal.throwIfAborted();
+      this.collections.assertLease(lease);
+      if (page.indexed) continue;
+      const rows = this.db
+        .prepare(`SELECT content, metadata, sort_order FROM collection_chunks
+        WHERE page_id = ? ORDER BY sort_order`)
+        .all(page.id) as {
+        content: string;
+        metadata: string;
+        sort_order: number;
+      }[];
+      const chunks: Chunk[] = rows.map((row) => {
+        const metadata = JSON.parse(row.metadata) as {
+          types: Chunk["types"];
+          level: number;
+          path: string[];
+        };
+        return {
+          content: row.content,
+          types: metadata.types ?? ["text"],
+          section: { level: metadata.level ?? 0, path: metadata.path ?? [] },
+        };
+      });
+      const vectors = this.vectorIndex.isEnabled
+        ? await this.vectorIndex.embedPageChunks(
+            page.url,
+            page.title,
+            chunks.filter((chunk) => chunk.content.length > 0),
+          )
+        : [];
+      signal.throwIfAborted();
+      this.collections.transaction(lease, () => {
+        if (identity !== this.collectionIndexIdentity()) {
+          throw new StoreError(
+            "Embedding configuration changed during collection indexing.",
+          );
+        }
+        const update = this.db.prepare(`UPDATE collection_chunks SET embedding = ?
+          WHERE page_id = ? AND sort_order = ?`);
+        let vectorIndex = 0;
+        for (const row of rows) {
+          const vector = row.content.length > 0 ? vectors[vectorIndex++] : undefined;
+          update.run(
+            vector ? Buffer.from(new Float32Array(vector).buffer) : null,
+            page.id,
+            row.sort_order,
+          );
+        }
+        this.db
+          .prepare(`UPDATE collection_pages SET indexed = 1, indexed_identity = ?
+          WHERE id = ? AND job_id = ?`)
+          .run(identity, page.id, lease.jobId);
+        this.saveCollectionImportProgress(lease, identity);
+      });
+      await onProgress?.();
+    }
+    this.collections.transaction(lease, () =>
+      this.saveCollectionImportProgress(lease, identity),
+    );
+    await onProgress?.();
+  }
+
+  private saveCollectionImportProgress(lease: CollectionLease, identity: string): void {
+    const pages = this.db
+      .prepare(`SELECT count(*) AS pagesTotal,
+      COALESCE(sum(indexed = 1 AND indexed_identity = ?), 0) AS pagesProcessed
+      FROM collection_pages WHERE job_id = ?`)
+      .get(identity, lease.jobId) as {
+      pagesTotal: number;
+      pagesProcessed: number;
+    };
+    const chunks = this.db
+      .prepare(`SELECT count(*) AS count FROM collection_chunks c
+      JOIN collection_pages p ON p.id = c.page_id
+      WHERE p.job_id = ? AND p.indexed = 1 AND p.indexed_identity = ?`)
+      .get(lease.jobId, identity) as { count: number };
+    this.collections.save(lease, {
+      importProgress: { ...pages, chunksIndexed: chunks.count },
+    });
+  }
+
+  /**
+   * Atomically replaces one version and records completion with the existing index triggers.
+   * @param lease Current execution token, or the token of this same already-published job.
+   * @returns Whether this call published or observed its previously committed publication.
+   */
+  publishStagedVersion(lease: CollectionLease): "published" | "already-published" {
+    const previous = this.collections.get(lease.jobId);
+    if (previous?.publishedAt !== null && previous?.status === "completed")
+      return "already-published";
+    return this.collections.transaction(lease, (job) => {
+      if (job.versionId === null) throw new CollectionLeaseError();
+      const { manifest, artifact } = job.state;
+      const completion = manifest?.summary ?? job.state.completion;
+      if (
+        completion?.failures.length !== 0 ||
+        !["queue-exhausted", "max-pages"].includes(completion.reason) ||
+        (manifest && manifest.result !== "complete")
+      ) {
+        throw new StoreError("Cannot publish an incomplete collection.");
+      }
+      if (artifact && artifact.expiresAt <= Date.now()) {
+        throw new CollectionError({
+          code: "ARTIFACT_EXPIRED",
+          stage: "import",
+          retryable: false,
+          message:
+            "Collection artifact expired. Refresh again to authorize a new collection.",
+        });
+      }
+      if (
+        manifest &&
+        (!artifact ||
+          manifest.jobId !== artifact.request.jobId ||
+          manifest.attemptId !== artifact.request.attemptId ||
+          manifest.runId !== artifact.runId ||
+          manifest.runAttempt !== artifact.runAttempt ||
+          manifest.headSha !== artifact.headSha ||
+          manifest.producerVersion !== artifact.producerVersion ||
+          manifest.requestFingerprint !== collectionFingerprint(job.state.request) ||
+          collectionFingerprint(artifact.request) !==
+            collectionFingerprint(job.state.request))
+      ) {
+        throw new StoreError("Collection artifact does not belong to this request.");
+      }
+      const identity = this.collectionIndexIdentity();
+      if (
+        this.db
+          .prepare(`SELECT 1 FROM collection_pages WHERE job_id = ?
+        AND (indexed != 1 OR indexed_identity IS NOT ?) LIMIT 1`)
+          .get(job.id, identity)
+      ) {
+        throw new StoreError(
+          "Collection indexing is incomplete or uses a different model.",
+        );
+      }
+      if (
+        this.vectorIndex.isEnabled &&
+        this.db
+          .prepare(`SELECT 1 FROM collection_chunks c
+        JOIN collection_pages p ON p.id = c.page_id WHERE p.job_id = ? AND length(c.content) > 0
+        AND (c.embedding IS NULL OR length(c.embedding) != ?) LIMIT 1`)
+          .get(job.id, this.vectorIndex.dimension * 4)
+      ) {
+        throw new StoreError("Collection contains missing or incompatible embeddings.");
+      }
+      this.statements.deleteDocumentsByVersionId.run(job.versionId);
+      this.statements.deletePagesByVersionId.run(job.versionId);
+      this.db
+        .prepare(`INSERT INTO pages
+        (version_id, url, title, depth, source_content_type, content_type, etag, last_modified, content_url)
+        SELECT ?, url, title, depth, source_content_type, content_type, etag, last_modified, content_url
+        FROM collection_pages WHERE job_id = ?`)
+        .run(job.versionId, job.id);
+      this.db
+        .prepare(`INSERT INTO documents(page_id, content, metadata, sort_order, embedding)
+        SELECT published.id, c.content, c.metadata, c.sort_order, c.embedding
+        FROM collection_pages staged JOIN collection_chunks c ON c.page_id = staged.id
+        JOIN pages published ON published.version_id = ? AND published.url = staged.url
+        WHERE staged.job_id = ?`)
+        .run(job.versionId, job.id);
+      this.db
+        .prepare(`UPDATE versions SET source_url = ?, scraper_options = ?, status = 'completed',
+        error_message = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
+        .run(
+          job.state.request.sourceUrl,
+          JSON.stringify(job.state.scraperOptions),
+          job.versionId,
+        );
+      const now = Date.now();
+      this.db
+        .prepare(`UPDATE collection_jobs SET status = 'completed', published_at = ?,
+        finished_at = ?, updated_at = ?, state = ?, owner = NULL, lease_until = NULL,
+        revision = revision + 1 WHERE id = ?`)
+        .run(
+          now,
+          now,
+          now,
+          JSON.stringify({ ...job.state, phase: "publishing", failure: undefined }),
+          job.id,
+        );
+      this.db.prepare("DELETE FROM collection_pages WHERE job_id = ?").run(job.id);
+      return "published";
+    });
   }
 
   /**

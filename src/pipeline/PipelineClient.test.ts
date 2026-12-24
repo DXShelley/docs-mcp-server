@@ -131,6 +131,25 @@ describe("PipelineClient", () => {
     });
   });
 
+  it("forwards managed collection fields and keeps historical missing fields optional", async () => {
+    const old = jobEvent();
+    const managed = jobEvent({
+      phase: "importing",
+      attempt: 2,
+      importProgress: { pagesProcessed: 1, pagesTotal: 4, chunksIndexed: 3 },
+      failure: {
+        code: "EMBEDDING",
+        stage: "import",
+        retryable: true,
+        message: "Retry import.",
+      },
+    });
+    mockClient.getJob.query.mockResolvedValue(managed);
+    mockClient.getJobs.query.mockResolvedValue({ jobs: [old, managed] });
+    expect(await client.getJob(managed.id)).toEqual(managed);
+    expect(await client.getJobs()).toEqual([old, managed]);
+  });
+
   describe("waitForJobCompletion", () => {
     const runningJob = jobEvent();
 

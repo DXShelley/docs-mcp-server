@@ -38,6 +38,25 @@ This document is the overview. The documents under [References](#references) cov
 | `src/web/client/` | React web interface; see its [conventions](src/web/client/CONVENTIONS.md) |
 | `db/migrations/` | SQL schema migrations |
 
+## GitHub 采集交付
+
+配置 `githubCollection.repository/ref` 及环境专用 `DOCS_MCP_GITHUB_COLLECTION_TOKEN` 后，共享 `PipelineManager` 为符合条件的公开 HTTP(S) 替换和刷新创建 durable collection。Web、MCP 和远程 worker 转发复用原入口。第一次本机尝试即使用 `CollectionStore` 暂存，完整成功后在同一事务发布正文、FTS、vector、来源设置和 completed 状态。
+
+本机失败汇总仅含允许回退的来源错误时，`GitHubCollectionClient` 调度固定仓库、受保护 tag 上的 `collect-docs.yml`。独立 `collect` 命令在 GitHub-hosted runner 获取、解析和分块，不初始化数据库或 embedding。部署机器校验 collection v1 artifact 与 run 身份，使用现有 `VectorIndex` 索引暂存，再原子发布。它只需要到 GitHub API、artifact 存储和现有 embedding provider 的出站连接。
+
+```mermaid
+flowchart LR
+  UI[Web UI 和 MCP] --> M[PipelineManager]
+  M --> L[本机采集至暂存]
+  L -->|允许回退的来源失败| G[GitHub runner collect]
+  G --> A[collection v1 artifact]
+  A --> V[本机校验和索引暂存]
+  L -->|完整成功| V
+  V --> P[原子发布]
+```
+
+SQLite 执行租约和 revision fence 保护恢复、取消与发布；用户取消先持久化，正常停机保留原 run 和逐页索引 checkpoint。历史展示清理不删除 durable 关联。普通 worker 模式的来源抓取仍发生在 worker 主机；`--server-url` 本身不启用 GitHub runner。协议、错误分类、有效期与安全回滚见 [GitHub 采集](docs/infrastructure/github-collection.md)。
+
 ## Configuration
 
 Configuration comes from four layers, each overriding the one before: built-in defaults, the config file (`config.yaml`), environment variables, and CLI arguments. `loadConfig` in `src/utils/config.ts` merges them and validates the result against one Zod schema, so the rest of the code receives a fully typed `AppConfig`.
