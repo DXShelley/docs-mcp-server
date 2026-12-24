@@ -1,0 +1,118 @@
+{
+  "verifiedAt": "2026-12-24T14:31:03.292635+00:00",
+  "deployment": {
+    "codeCommit": "9d740afe2393c50ab7187ee46a6a26df7ec4f426",
+    "release": "/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-run-title-9d740afe2393",
+    "supervisor": "launchd com.dxshelley.docs-mcp-local",
+    "server": {
+      "name": "docs-mcp-server",
+      "version": "4.0.0"
+    },
+    "healthHttpStatus": 200,
+    "macosDiskAccess": "authorized by user; service restarted successfully"
+  },
+  "request": {
+    "library": "acceptance-openai-title-fix",
+    "version": "20261224T142712Z",
+    "url": "https://platform.openai.com/docs/guides/text",
+    "maxPages": 1,
+    "maxDepth": 0
+  },
+  "job": {
+    "id": "50c37f2b-494e-4c15-b8d1-5ff3070caa39",
+    "status": "completed",
+    "createdAt": "2026-12-24T14:27:12.857000+00:00",
+    "finishedAt": "2026-12-24T14:28:44.315000+00:00",
+    "publishedAt": "2026-12-24T14:28:44.315000+00:00",
+    "elapsedSeconds": 91.458,
+    "localCompletion": {
+      "reason": "failed",
+      "outcomes": {},
+      "failures": [
+        {
+          "code": "PUBLIC_FORBIDDEN",
+          "message": "Public source denied access.",
+          "stage": "source",
+          "retryable": false,
+          "statusCode": 403
+        }
+      ]
+    },
+    "remoteAttempts": 1,
+    "importProgress": {
+      "pagesTotal": 1,
+      "pagesProcessed": 1,
+      "chunksIndexed": 6
+    }
+  },
+  "github": {
+    "repository": "DXShelley/docs-mcp-server",
+    "ref": "collection-v1-20261224.1",
+    "run": {
+      "conclusion": "success",
+      "databaseId": 51604601227,
+      "displayTitle": "docs-collection-50c37f2b-494e-4c15-b8d1-5ff3070caa39-9189dc48-5a3e-49f0-a3f3-d91c1fffe34f",
+      "status": "completed",
+      "url": "https://github.com/DXShelley/docs-mcp-server/actions/runs/51604601227"
+    },
+    "artifact": {
+      "artifactId": 17775977297,
+      "remoteDigest": "sha256:8968661240c8cd816347851ba4bd69e2f9961e8790dbc2842b78c8f872abf91a",
+      "localFilePresent": true,
+      "localSha256": "sha256:8968661240c8cd816347851ba4bd69e2f9961e8790dbc2842b78c8f872abf91a"
+    },
+    "manifest": {
+      "schemaVersion": 1,
+      "result": "complete",
+      "sourceUrl": "https://platform.openai.com/docs/guides/text",
+      "runId": 51604601227,
+      "runAttempt": 1,
+      "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+      "payload": {
+        "file": "pages.ndjson",
+        "bytes": 10287,
+        "records": 1,
+        "sha256": "3d038a7d7978ff22e3fab295254951ce789992f0f2f8c6d610678ae8314e07a5"
+      }
+    }
+  },
+  "index": {
+    "chunks": 6,
+    "embeddedChunks": 6,
+    "embeddingBytes": 4096,
+    "pages": 1
+  },
+  "queries": {
+    "openaiSearchPassed": true,
+    "openaiReadPassed": true,
+    "storedPageUrl": "https://developers.openai.com/api/docs/guides/text",
+    "pythonRegressionTarget": {
+      "library": "python",
+      "version": "3.9.7",
+      "url": "https://docs.python.org/release/3.9.7/library/base64.html"
+    },
+    "pythonSearchPassed": true,
+    "pythonReadPassed": true
+  },
+  "automatedChecks": {
+    "lint": "passed",
+    "typecheck": "passed after clearing incremental cache",
+    "build": "passed",
+    "targeted": {
+      "passed": 77,
+      "failed": 0
+    },
+    "fullSuite": {
+      "passed": 2044,
+      "failed": 4,
+      "skipped": 3,
+      "todo": 3,
+      "failureFile": "src/pipeline/PipelineClient.test.ts",
+      "baselineCheck": "One representative timeout independently reproduces on the unmodified deployed v4.0.0 baseline."
+    }
+  },
+  "scope": {
+    "mcpTransport": "local loopback Streamable HTTP",
+    "httpsGateway": "https://macmini:8443/docs-mcp/ responds 401 without credentials; authenticated cross-host access is not retested"
+  }
+}
