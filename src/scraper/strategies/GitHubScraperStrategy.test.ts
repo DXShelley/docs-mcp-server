@@ -7,6 +7,10 @@ import { PageOutcome, type ScraperOptions, type ScraperProgressEvent } from "../
 import { GitHubScraperStrategy } from "./GitHubScraperStrategy";
 import * as githubAuth from "./github-auth";
 
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "93.184.216.34", family: 4 }]),
+}));
+
 // Building realistic request headers loads a large browser-fingerprint model on
 // every fetcher construction, which only costs time here.
 vi.mock("../fetcher/FingerprintGenerator", () => ({
@@ -381,6 +385,35 @@ describe("GitHubScraperStrategy", () => {
         title: "Draft · owner/repo Wiki",
       }),
     );
+  });
+
+  it("collects public GitHub content without resolving local credentials", async () => {
+    const resolveSpy = vi.spyOn(githubAuth, "resolveGitHubAuth");
+    serveRepo(["README.md"]);
+    web.notFound("/owner/repo/wiki");
+    raw.page("/owner/repo/main/README.md", "# Public guide", { type: "text/plain" });
+    const publicConfig = {
+      ...config,
+      scraper: {
+        ...config.scraper,
+        security: { ...config.scraper.security, publicOnly: true },
+      },
+    };
+    try {
+      await new GitHubScraperStrategy(publicConfig).scrape(
+        options({ headers: undefined }),
+        vi.fn(),
+      );
+      expect(raw.wasRequested("/owner/repo/main/README.md")).toBe(true);
+      expect(resolveSpy).not.toHaveBeenCalled();
+      expect(
+        [...api.requests, ...raw.requests, ...web.requests].every(
+          (request) => !request.headers.has("authorization"),
+        ),
+      ).toBe(true);
+    } finally {
+      resolveSpy.mockRestore();
+    }
   });
 
   it("should resolve GitHub auth once per scrape", async () => {

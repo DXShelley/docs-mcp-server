@@ -7,6 +7,7 @@
 import type { AppConfig } from "../../utils/config";
 import { ChallengeError, HttpStatusError, TlsCertificateError } from "../../utils/errors";
 import { logger } from "../../utils/logger";
+import { AuthenticationRequiredError } from "../failures";
 import { BrowserFetcher } from "./BrowserFetcher";
 import { FileFetcher } from "./FileFetcher";
 import { HostBackoff } from "./HostBackoff";
@@ -49,6 +50,7 @@ export class AutoDetectFetcher implements ContentFetcher {
    * @returns A reason to log, or null when the browser would not help.
    */
   private static browserFallbackReason(error: unknown): string | null {
+    if (error instanceof AuthenticationRequiredError) return null;
     if (error instanceof ChallengeError) {
       return "Challenge detected";
     }
@@ -116,7 +118,16 @@ export class AutoDetectFetcher implements ContentFetcher {
           for (const url of new Set([source, AutoDetectFetcher.responseUrl(error)])) {
             if (url) await this.hostBackoff.wait(url, options?.signal);
           }
-          return this.browserFetcher.fetch(source, options);
+          try {
+            return await this.browserFetcher.fetch(source, options);
+          } catch (browserError) {
+            if (
+              (error instanceof HttpStatusError || error instanceof ChallengeError) &&
+              error.statusCode === 429
+            )
+              throw error;
+            throw browserError;
+          }
         }
         throw error;
       }
