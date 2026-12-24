@@ -1,0 +1,40 @@
+{
+  "recordedAt": "2026-12-24T12:05:46.520Z",
+  "browser": "158.0.8127.88",
+  "fixture": "local application with controlled pipeline job responses; no GitHub network calls",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "checks": [
+    "all six phases",
+    "remote counts unspecified",
+    "local indexing distinct from publication",
+    "connection diagnostic",
+    "import and expired-artifact actions use refresh",
+    "cancel uses existing endpoint",
+    "no card overflow",
+    "no browser runtime errors"
+  ],
+  "calls": {
+    "refresh": [
+      "failed-EMBEDDING",
+      "failed-ARTIFACT_EXPIRED"
+    ],
+    "cancel": [
+      "stage-1"
+    ],
+    "scrape": 0
+  },
+  "errors": [],
+  "screenshots": [
+    "output/playwright/github-collection-desktop.png",
+    "output/playwright/github-collection-mobile.png"
+  ]
+}

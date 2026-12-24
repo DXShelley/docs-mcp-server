@@ -88,6 +88,16 @@ volumes:
 
 A coordinator exits at startup when the worker doesn't answer, so it waits for the worker's health check. The repository's `docker-compose.yml` is a fuller version of this setup.
 
+## GitHub runner 采集
+
+部署机器无法访问部分公开文档时，在实际处理任务的进程配置 `githubCollection.repository`、固定发布 tag 的 `githubCollection.ref` 和环境变量 `DOCS_MCP_GITHUB_COLLECTION_TOKEN`。默认分支与 tag 均安装 `collect-docs.yml`，专用 token 仅授予该采集仓库的 `Actions: write`。完整配置及安装步骤见 [GitHub 采集](github-collection.md)。
+
+用户继续从原 Web UI 或 MCP `scrape_docs`、`refresh_version` 发起任务。本机先采集至暂存；允许回退的公开来源访问失败触发整个版本在 GitHub-hosted runner 重采集。runner 实际抓取、解析和分块，部署机器主动取回 artifact、生成 embedding 并原子切换。GitHub 不持有部署机器数据库、embedding 密钥或来源凭据，不需要部署机器开放入站回调。
+
+`--server-url` 仅将请求转发给现有 worker，抓取通常仍在该 worker 主机；启用 GitHub 配置后由该 worker 调度 runner。将带 `--server-url` 的命令放进 Actions 不会移动来源抓取的位置。
+
+部署机器需要访问 GitHub API、GitHub artifact 存储域和原 embedding provider。GitHub 断连保留最后阶段；服务重启恢复原运行和导入，即使没有 `--resume`。一次性命令和只读服务不接管其他任务。任务只有本机索引和发布完成后才显示 completed；导入失败通过现有刷新入口复用七天内成功产物，过期后再次显式刷新授权新采集。
+
 ## Interrupted Jobs
 
 A job that stops with its process, for example in a crash, leaves its version queued or running in the store. A `worker` runs such jobs again when it starts, unless it gets `--no-resume`. The default command marks them failed with "Job interrupted" unless it gets `--resume`. Coordinators with `--server-url` leave them to the worker. Every process that runs jobs marks them alive in the store, so a server acts only on jobs no live process runs: `web` started beside an embedded server or a worker leaves their jobs running, and a job that crashed moments before a server starts is handled about a minute later. [Interrupted Jobs](../concepts/pipeline-architecture.md#interrupted-jobs) lists what every command does with them.

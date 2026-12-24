@@ -1,5 +1,5 @@
 import type { IPipeline } from "../pipeline/trpc/interfaces";
-import type { PipelineJobStatus } from "../pipeline/types";
+import type { PipelineJob, PipelineJobStatus } from "../pipeline/types";
 import type { VersionStatus } from "../store/types";
 import { ToolError, ValidationError } from "./errors";
 
@@ -37,6 +37,12 @@ export interface JobInfo {
   // Additional database fields
   updatedAt?: string;
   errorMessage?: string; // Database error message
+  /** Collection phase and remote budget; omitted by historical jobs. */
+  phase?: PipelineJob["phase"];
+  attempt?: PipelineJob["attempt"];
+  /** Local indexing checkpoints and sanitized connection or failure details. */
+  importProgress?: PipelineJob["importProgress"];
+  failure?: PipelineJob["failure"];
 }
 
 /**
@@ -106,6 +112,10 @@ export class GetJobInfoTool {
           : undefined,
       updatedAt: job.updatedAt?.toISOString(),
       errorMessage: job.errorMessage ?? undefined,
+      phase: job.phase,
+      attempt: job.attempt,
+      importProgress: job.importProgress,
+      failure: job.failure,
     };
 
     return { job: jobInfo };

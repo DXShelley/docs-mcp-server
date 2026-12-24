@@ -17,6 +17,7 @@ import { withoutRunOnlyOptions } from "../../../scraper/types";
 import {
   useCancelJob,
   useClearCompletedJobs,
+  useEnqueueRefreshJob,
   useEnqueueScrapeJob,
   useGetJobs,
   useSystemHealth,
@@ -64,6 +65,7 @@ export default function Jobs() {
   const cancelJob = useCancelJob();
   const clearCompletedJobs = useClearCompletedJobs();
   const enqueueScrapeJob = useEnqueueScrapeJob();
+  const enqueueRefreshJob = useEnqueueRefreshJob();
   const confirm = useConfirm();
   const toast = useToast();
   const drawer = useDocumentationDrawer();
@@ -173,6 +175,15 @@ export default function Jobs() {
     }
     setRetryingId(job.id);
     try {
+      if (job.phase) {
+        await enqueueRefreshJob.mutateAsync({
+          library: job.library,
+          version: job.version ?? undefined,
+        });
+        await utils.getJobs.invalidate();
+        toast.success(`Retrying ${job.library}${job.version ? ` ${job.version}` : ""}`);
+        return;
+      }
       // Failed jobs never finished indexing, so re-run a full scrape (not an
       // incremental refresh, which assumes previously-indexed content): a
       // failed refresh's queue and refresh flag are left behind.

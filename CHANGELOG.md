@@ -1,3 +1,20 @@
+# 4.0.0 (2026-12-24)
+
+### GitHub 采集与本机发布
+
+- 现有 Web UI 和 MCP 发起公开文档采集；本机来源访问失败符合策略时，自动由 GitHub-hosted runner 完成整版本采集，部署机器下载、生成 embedding 并发布。
+- 本机首次尝试即使用暂存，完整内容和索引全部就绪后原子替换库版本；失败或取消保留已发布正文、索引和来源设置。
+- 持久任务支持服务重启恢复、跨进程租约、取消 fencing、有效产物导入重试和七天过期清理。
+- 任务界面和 MCP 查询显示六阶段、远程尝试、本机索引进度和可操作错误。
+- 子页面 404 不计入普通采集失败率；入口不存在仍报告失败。
+
+### 升级与验证
+
+- 数据库增加 migration 021；启用前备份数据并为暂存、向量和 WAL 留足空间，回滚前完成或取消活动 managed jobs。
+- GitHub 采集需一次性配置仓库、受保护 tag 和环境变量 `DOCS_MCP_GITHUB_COLLECTION_TOKEN`。已验收采集 tag 为 `collection-v1-20261224.1`，交付协议为 collection v1，embedding 配置留在部署机器。
+- [部署与操作](docs/infrastructure/github-collection.md)及[验收记录](docs/infrastructure/github-collection-acceptance.md)包含实际检查结果和限制。目标 Mac mini 整链路验收由用户部署后执行。
+- 本版本为 DXShelley 仓库源码发布；Helm 的 `appVersion` 同步为 `4.0.0`，镜像使用者需构建并配置对应镜像。
+
 ## [3.7.1](https://github.com/arabold/docs-mcp-server/compare/v3.7.0...v3.7.1) (2026-12-21)
 
 ### Bug Fixes

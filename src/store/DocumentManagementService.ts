@@ -3,6 +3,7 @@ import Fuse from "fuse.js";
 import semver from "semver";
 import type { EventBusService } from "../events";
 import { EventType } from "../events";
+import type { CollectionPage } from "../pipeline/collection/types";
 import { PipelineFactory } from "../scraper/pipelines/PipelineFactory";
 import type { ContentPipeline } from "../scraper/pipelines/types";
 import type { ScrapeResult, ScraperOptions } from "../scraper/types";
@@ -21,6 +22,11 @@ import {
   type VersionCandidate,
 } from "../utils/version";
 import { createContentAssemblyStrategy } from "./assembly/ContentAssemblyStrategyFactory";
+import type {
+  CollectionLease,
+  CollectionState,
+  CollectionStore,
+} from "./CollectionStore";
 import { DocumentRetrieverService } from "./DocumentRetrieverService";
 import { DocumentStore } from "./DocumentStore";
 import type { EmbeddingModelConfig } from "./embeddings/EmbeddingConfig";
@@ -169,6 +175,60 @@ export class DocumentManagementService {
     await this.store.initialize();
   }
 
+  /** Returns durable managed jobs on the document store's connection. */
+  get collections(): CollectionStore {
+    return this.store.collections;
+  }
+
+  /** @param lease Current execution. @param snapshot Copy published pages for conditional refresh. */
+  resetStagedVersion(lease: CollectionLease, snapshot = false): void {
+    this.store.resetStagedVersion(lease, snapshot);
+  }
+
+  /** @param lease Current execution. @param page Validated remote page. @param previousPageId Superseded refresh page. */
+  stageCollectionPage(
+    lease: CollectionLease,
+    page: CollectionPage,
+    previousPageId?: number,
+  ): void {
+    this.store.stageCollectionPage(lease, page, previousPageId);
+  }
+
+  /** @param lease Current execution. @param depth Crawl depth. @param result Parsed page. @param previousPageId Superseded refresh page. */
+  stageScrapeResult(
+    lease: CollectionLease,
+    depth: number,
+    result: ScrapeResult,
+    previousPageId?: number,
+  ): void {
+    this.store.stageScrapeResult(lease, depth, result, previousPageId);
+  }
+
+  /** @param lease Current execution. @param pageId Deleted or excluded published page. */
+  deleteStagedPage(lease: CollectionLease, pageId: number): void {
+    this.store.deleteStagedPage(lease, pageId);
+  }
+
+  /** Indexes staged pages with durable checkpoints. @param lease Current execution. @param signal Cancellation signal. @param onProgress Reports committed indexing progress. @returns Resolves after all page checkpoints. */
+  async prepareStagedVersion(
+    lease: CollectionLease,
+    signal: AbortSignal,
+    onProgress?: () => Promise<void>,
+  ): Promise<void> {
+    await this.store.prepareStagedVersion(lease, signal, onProgress);
+  }
+
+  /**
+   * Publishes a complete replacement and notifies readers after its transaction commits.
+   * @param lease Current execution or this job's committed publication.
+   * @returns Whether the call published or observed an existing publication.
+   */
+  publishStagedVersion(lease: CollectionLease): "published" | "already-published" {
+    const result = this.store.publishStagedVersion(lease);
+    if (result === "published") this.eventBus.emit(EventType.LIBRARY_CHANGE, undefined);
+    return result;
+  }
+
   /**
    * Resolves a confirmed embedding model change by invalidating all vectors
    * and completing the initialization that was interrupted by EmbeddingModelChangedError.
@@ -297,7 +357,7 @@ export class DocumentManagementService {
     library: string,
     version: string,
     policy: ExistingTargetPolicy,
-    options?: { markQueued?: boolean },
+    options?: { markQueued?: boolean; collection?: CollectionState },
   ): Promise<ResolvedVersion> {
     return this.store.claimVersion(library, version, policy, options);
   }

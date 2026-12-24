@@ -13,6 +13,7 @@ It is an open-source alternative to Context7, Nia and Ref.Tools.
 - Stores each library version separately, so a search targets the version your project uses.
 - Combines full-text search with optional vector search through OpenAI, Ollama, Gemini, Vertex AI, AWS Bedrock, Azure OpenAI or any OpenAI-compatible server.
 - Runs on your machine and keeps its index in a local SQLite database. Document text goes only to the embedding provider you configure; with a local one, such as Ollama, it stays on your machine. Usage telemetry is on by default; [Telemetry](docs/infrastructure/telemetry.md) lists what it sends and how to turn it off.
+- 可配置 [GitHub runner 采集回退](docs/infrastructure/github-collection.md)：现有 Web UI 或 MCP 发起公开文档采集，本机发生允许回退的来源访问失败时，GitHub-hosted runner 实际抓取、解析和分块；部署机器下载产物、生成索引并原子发布，旧版本持续可检索。
 - Works with any MCP client, over stdio or Streamable HTTP.
 
 ## Quick Start

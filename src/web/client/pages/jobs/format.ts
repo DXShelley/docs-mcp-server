@@ -5,6 +5,34 @@
  */
 import type { Job } from "./types";
 
+/** Labels the current collection stage. @param job Current job. @returns The stage and attempt, or null for ordinary jobs. */
+export function collectionPhaseLabel(job: Job): string | null {
+  if (!job.phase) return null;
+  const labels = {
+    local_collecting: "Collecting locally",
+    waiting_github: "Waiting for GitHub",
+    github_collecting: "Collecting on GitHub",
+    downloading: "Downloading collection",
+    importing: "Indexing on this server",
+    publishing: "Publishing search results",
+  };
+  return `${labels[job.phase]}${job.attempt ? ` · attempt ${job.attempt} of 2` : ""}`;
+}
+
+/** Describes known collection or local import counts. @param job Current job. @returns Progress without implying publication. */
+export function collectionProgressText(job: Job): string {
+  if (job.importProgress && ["importing", "publishing"].includes(job.phase ?? "")) {
+    const { pagesProcessed, pagesTotal, chunksIndexed } = job.importProgress;
+    return `${pagesProcessed.toLocaleString()} / ${pagesTotal.toLocaleString()} pages indexed locally · ${chunksIndexed.toLocaleString()} chunks · publication pending`;
+  }
+  if (["waiting_github", "github_collecting"].includes(job.phase ?? ""))
+    return "Page counts are available after collection completes.";
+  if (job.phase === "downloading")
+    return "Downloading and validating collection files · publication pending";
+  const { processed, expected } = jobPageCounts(job);
+  return `${processed.toLocaleString()}${expected ? ` / ${expected.toLocaleString()}` : ""} pages collected · publication pending`;
+}
+
 /**
  * Resolves a job's progress counters, preferring live progress over the
  * persisted snapshot.

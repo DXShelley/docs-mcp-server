@@ -1,4 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ScraperService } from "../scraper";
+import {
+  allowsGitHubFallback,
+  completionFromError,
+  type ScrapeCompletion,
+} from "../scraper/failures";
 import {
   PageOutcome,
   type ScrapeResult,
@@ -8,8 +16,15 @@ import {
 } from "../scraper/types";
 import { describeLinkRejection } from "../scraper/utils/linkRejection";
 import type { DocumentManagementService } from "../store";
+import type { CollectionAttempt, CollectionLease } from "../store/CollectionStore";
 import { EmbeddingError } from "../store/errors";
 import { logger } from "../utils/logger";
+import { readCollectionPages, validateCollectionArtifact } from "./collection/artifact";
+import {
+  type GitHubCollectionClient,
+  shouldRetryRemoteCollection,
+} from "./collection/GitHubCollectionClient";
+import { CollectionError, type CollectionManifest } from "./collection/types";
 import { CancellationError } from "./errors";
 import type { InternalPipelineJob } from "./types";
 
@@ -40,6 +55,385 @@ export class PipelineWorker {
   constructor(store: DocumentManagementService, scraperService: ScraperService) {
     this.store = store;
     this.scraperService = scraperService;
+  }
+
+  /**
+   * Collects into isolated staging and publishes only a complete, indexed replacement.
+   * @param job The durably registered job and its current execution lease.
+   * @param callbacks Progress and phase notifications owned by the manager.
+   * @param github The configured collection client, used only after a typed access failure.
+   * @param artifactPath Private path for this job's reusable ZIP.
+   * @returns An empty-content warning after publication, or null.
+   */
+  async executeCollection(
+    job: InternalPipelineJob,
+    callbacks: WorkerCallbacks,
+    github: GitHubCollectionClient,
+    artifactPath: string,
+  ): Promise<string | null> {
+    const lease = job.collectionLease;
+    if (!lease) throw new Error("Managed collection requires an execution lease.");
+    const signal = job.abortController.signal;
+    const collections = this.store.collections;
+    let state = collections.assertLease(lease).state;
+    if (state.phase === "local_collecting") {
+      const completion = await this.collectLocal(job, callbacks);
+      signal.throwIfAborted();
+      collections.save(lease, { completion });
+      if (
+        completion.failures.length ||
+        !["queue-exhausted", "max-pages"].includes(completion.reason)
+      ) {
+        if (!allowsGitHubFallback(completion.failures)) throw this.incomplete(completion);
+        this.store.resetStagedVersion(lease);
+        state = collections.save(lease, {
+          phase: "waiting_github",
+          staged: false,
+          progress: undefined,
+        }).state;
+        job.progress = null;
+        job.progressPages = 0;
+        job.progressMaxPages = 0;
+        job.progressPagesIndexed = null;
+      } else {
+        state = collections.save(lease, { phase: "importing", staged: true }).state;
+      }
+      await callbacks.onJobStatusChange?.(job);
+    }
+    if (["waiting_github", "github_collecting", "downloading"].includes(state.phase))
+      await this.collectRemote(job, lease, github, artifactPath, callbacks);
+    state = collections.assertLease(lease).state;
+    if (state.artifact) {
+      const artifact = state.artifact;
+      if (artifact.expiresAt <= Date.now()) throw this.expired();
+      const run = await github.getRun(
+        artifact.request,
+        artifact.runId,
+        signal,
+        artifact.runAttempt,
+      );
+      if (run.conclusion !== "success") throw this.remoteFailed();
+      const current = await github.getArtifact(artifact.request, run, signal);
+      if (
+        current.repository !== artifact.repository ||
+        current.artifactId !== artifact.artifactId ||
+        current.headSha !== artifact.headSha
+      )
+        throw new CollectionError({
+          code: "ARTIFACT_INVALID",
+          stage: "delivery",
+          retryable: false,
+          message:
+            "The original collection artifact is no longer available for this import.",
+        });
+      let localPath = artifact.localPath ?? artifactPath;
+      try {
+        await stat(localPath);
+      } catch (error) {
+        if (
+          !(
+            error &&
+            typeof error === "object" &&
+            "code" in error &&
+            error.code === "ENOENT"
+          )
+        )
+          throw error;
+        const downloaded = await github.downloadArtifact(
+          { ...artifact, expiresAt: Math.min(artifact.expiresAt, current.expiresAt) },
+          artifactPath,
+          signal,
+        );
+        collections.save(lease, downloaded);
+        localPath = artifactPath;
+      }
+      const manifest = await validateCollectionArtifact(
+        localPath,
+        artifact.request,
+        {
+          runId: artifact.runId,
+          runAttempt: artifact.runAttempt,
+          headSha: artifact.headSha,
+          ...(artifact.producerVersion
+            ? { producerVersion: artifact.producerVersion }
+            : {}),
+        },
+        signal,
+      );
+      if (manifest.result !== "complete") throw this.incomplete(manifest.summary);
+      collections.save(lease, {
+        artifact: {
+          ...artifact,
+          localPath,
+          producerVersion: manifest.producerVersion,
+          expiresAt: Math.min(
+            artifact.expiresAt,
+            current.expiresAt,
+            Date.parse(manifest.completedAt) + 7 * 24 * 60 * 60_000,
+          ),
+        },
+        manifest,
+        progress: {
+          pagesScraped: manifest.payload.records,
+          totalPages: manifest.payload.records,
+          pagesIndexed: 0,
+        },
+      });
+      if (!state.staged) {
+        this.store.resetStagedVersion(lease);
+        for await (const page of readCollectionPages(localPath, signal))
+          this.store.stageCollectionPage(lease, page);
+        collections.save(lease, { staged: true });
+      }
+    }
+    collections.save(lease, { phase: "importing", failure: undefined });
+    await callbacks.onJobStatusChange?.(job);
+    await this.store.prepareStagedVersion(lease, signal, async () => {
+      await callbacks.onJobStatusChange?.(job);
+    });
+    const completion = collections.assertLease(lease).state;
+    const summary = completion.manifest?.summary ?? completion.completion;
+    const warning =
+      completion.importProgress?.chunksIndexed === 0
+        ? emptyVersionWarning(job, { rejections: summary?.rejections ?? [] })
+        : null;
+    collections.save(lease, { phase: "publishing", warning });
+    await callbacks.onJobStatusChange?.(job);
+    signal.throwIfAborted();
+    this.store.publishStagedVersion(lease);
+    return warning;
+  }
+
+  private incomplete(completion: ScrapeCompletion): CollectionError {
+    return new CollectionError(
+      completion.failures.find((failure) => !allowsGitHubFallback([failure])) ??
+        completion.failures[0] ?? {
+          code: "UNKNOWN",
+          stage: "source",
+          retryable: false,
+          message: "Collection is incomplete; the published version is unchanged.",
+        },
+    );
+  }
+
+  private expired(): CollectionError {
+    return new CollectionError({
+      code: "ARTIFACT_EXPIRED",
+      stage: "delivery",
+      retryable: false,
+      message:
+        "Collection artifact expired or was deleted. Refresh again to authorize a new collection.",
+    });
+  }
+
+  private remoteFailed(): CollectionError {
+    return new CollectionError({
+      code: "REMOTE_EXECUTION",
+      stage: "github",
+      retryable: false,
+      message:
+        "Remote collection failed. Inspect the collection failure and refresh to retry; the published version is unchanged.",
+    });
+  }
+
+  private async collectRemote(
+    job: InternalPipelineJob,
+    lease: CollectionLease,
+    github: GitHubCollectionClient,
+    artifactPath: string,
+    callbacks: WorkerCallbacks,
+  ): Promise<void> {
+    const collections = this.store.collections;
+    const signal = job.abortController.signal;
+    while (true) {
+      let state = collections.assertLease(lease).state;
+      let attempt: CollectionAttempt | undefined = state.attempts.at(-1);
+      if (!attempt) {
+        attempt = { request: state.request, dispatchPending: false };
+        state = collections.save(lease, {
+          attempts: [attempt],
+          phase: "waiting_github",
+        }).state;
+      }
+      const saveAttempt = (patch: Partial<CollectionAttempt>) => {
+        const attempts = collections.assertLease(lease).state.attempts;
+        const current = attempts.at(-1);
+        if (!current) throw new Error("Collection attempt was not persisted.");
+        const updated = { ...current, ...patch };
+        collections.save(lease, { attempts: [...attempts.slice(0, -1), updated] });
+        return updated;
+      };
+      await callbacks.onJobStatusChange?.(job);
+      if (attempt.runId === undefined && !attempt.dispatchPending) {
+        const workflowId = await github.getWorkflowId(signal);
+        attempt = saveAttempt({ dispatchPending: true, workflowId });
+        try {
+          const runId = await github.dispatch(attempt.request, signal);
+          attempt = saveAttempt({ runId, runAttempt: 1, dispatchPending: false });
+        } catch (error) {
+          if (
+            !(error instanceof CollectionError) ||
+            error.failure.code !== "DISPATCH_UNKNOWN"
+          )
+            throw error;
+        }
+      }
+      if (attempt.runId === undefined) {
+        for (let check = 0; check < 10; check++) {
+          const found = await github.findDispatchedRun(attempt.request, signal);
+          if (found) {
+            attempt = saveAttempt({
+              runId: found.runId,
+              runAttempt: found.runAttempt,
+              workflowId: found.workflowId,
+              headSha: found.headSha,
+              dispatchPending: false,
+            });
+            break;
+          }
+          if (check < 9) await delay(10_000, undefined, { signal });
+        }
+      }
+      if (attempt.runId === undefined)
+        throw new CollectionError({
+          code: "DISPATCH_UNKNOWN",
+          stage: "github",
+          retryable: false,
+          message:
+            "Cannot confirm the GitHub submission. Refresh explicitly to authorize another attempt; late results cannot publish.",
+        });
+      const run = await github.waitForRun(
+        attempt.request,
+        attempt.runId,
+        signal,
+        async (run) => {
+          if (attempt?.headSha && attempt.headSha !== run.headSha)
+            throw this.remoteFailed();
+          attempt = saveAttempt({
+            workflowId: run.workflowId,
+            headSha: run.headSha,
+            ...(run.startedAt !== null ? { startedAt: run.startedAt } : {}),
+            ...(run.status === "completed"
+              ? { finishedAt: run.updatedAt, conclusion: run.conclusion ?? undefined }
+              : {}),
+          });
+          collections.save(lease, {
+            phase: run.status === "queued" ? "waiting_github" : "github_collecting",
+            failure: undefined,
+          });
+          await callbacks.onJobStatusChange?.(job);
+        },
+        attempt.runAttempt,
+      );
+      saveAttempt({ finishedAt: run.updatedAt, conclusion: run.conclusion ?? undefined });
+      let manifest: CollectionManifest | undefined;
+      try {
+        collections.save(lease, { phase: "downloading" });
+        await callbacks.onJobStatusChange?.(job);
+        const artifact = await github.getArtifact(attempt.request, run, signal);
+        collections.save(lease, { artifact });
+        const downloaded = await github.downloadArtifact(artifact, artifactPath, signal);
+        manifest = downloaded.manifest;
+        collections.save(lease, downloaded);
+      } catch (error) {
+        if (
+          !(error instanceof CollectionError) ||
+          error.failure.code !== "ARTIFACT_EXPIRED" ||
+          run.conclusion === "success"
+        )
+          throw error;
+      }
+      state = collections.assertLease(lease).state;
+      if (run.conclusion === "success" && manifest?.result === "complete") {
+        collections.save(lease, { phase: "importing", staged: false });
+        return;
+      }
+      if (!shouldRetryRemoteCollection(state.attempts.length, run.conclusion, manifest))
+        throw manifest ? this.incomplete(manifest.summary) : this.remoteFailed();
+      const next: CollectionAttempt = {
+        request: { ...state.request, attemptId: randomUUID() },
+        dispatchPending: false,
+      };
+      collections.save(lease, {
+        attempts: [...state.attempts, next],
+        phase: "waiting_github",
+        artifact: undefined,
+        manifest: undefined,
+        staged: false,
+        failure: undefined,
+      });
+    }
+  }
+
+  private async collectLocal(
+    job: InternalPipelineJob,
+    callbacks: WorkerCallbacks,
+  ): Promise<ScrapeCompletion> {
+    const lease = job.collectionLease;
+    if (!lease) throw new Error("Managed collection requires an execution lease.");
+    const signal = job.abortController.signal;
+    const collections = this.store.collections;
+    const record = collections.assertLease(lease);
+    let completion: ScrapeCompletion;
+    this.store.resetStagedVersion(lease, record.state.refresh);
+    let writeFailure: unknown;
+    try {
+      const summary = await this.scraperService.scrape(
+        job.scraperOptions,
+        async (progress) => {
+          signal.throwIfAborted();
+          collections.assertLease(lease);
+          try {
+            switch (progress.outcome) {
+              case PageOutcome.Stored:
+                if (progress.result)
+                  this.store.stageScrapeResult(
+                    lease,
+                    progress.depth,
+                    progress.result,
+                    progress.pageId,
+                  );
+                break;
+              case PageOutcome.Empty:
+                if (progress.emptyPage && !progress.emptyPage.pipelineFailed) {
+                  const { pipelineFailed: _failed, ...page } = progress.emptyPage;
+                  this.store.stageCollectionPage(
+                    lease,
+                    { ...page, depth: progress.depth, chunks: [] },
+                    progress.pageId,
+                  );
+                } else if (!progress.emptyPage && progress.deleted && progress.pageId) {
+                  this.store.deleteStagedPage(lease, progress.pageId);
+                }
+                break;
+              case PageOutcome.Absent:
+              case PageOutcome.Excluded:
+                if (progress.deleted && progress.pageId)
+                  this.store.deleteStagedPage(lease, progress.pageId);
+                break;
+              case PageOutcome.Unchanged:
+              case PageOutcome.Skipped:
+              case PageOutcome.Failed:
+                break;
+            }
+            await callbacks.onJobProgress?.(job, progress);
+          } catch (error) {
+            writeFailure = error;
+            throw error;
+          }
+        },
+        signal,
+      );
+      completion = summary.completion
+        ? { ...summary.completion, rejections: summary.rejections }
+        : completionFromError(undefined);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (writeFailure) throw writeFailure;
+      completion = completionFromError(error);
+    }
+    signal.throwIfAborted();
+    return completion;
   }
 
   /**

@@ -3,6 +3,7 @@ import path from "node:path";
 import envPaths from "env-paths";
 import yaml from "yaml";
 import { z } from "zod";
+import { CollectionError } from "../pipeline/collection/types";
 import { normalizeEnvValue } from "./env";
 import { logger } from "./logger";
 import { normalizePublicOrigin, normalizePublicUrl } from "./serverOrigin";
@@ -225,6 +226,10 @@ export const DEFAULT_CONFIG = {
     issuerUrl: "",
     audience: "",
   },
+  githubCollection: {
+    repository: "",
+    ref: "",
+  },
   scraper: {
     maxPages: 1000,
     maxDepth: 3,
@@ -361,6 +366,53 @@ export const AppConfigSchema = z.object({
       audience: z.string().default(DEFAULT_CONFIG.auth.audience),
     })
     .default(DEFAULT_CONFIG.auth),
+  githubCollection: z
+    .object({
+      repository: z
+        .string()
+        .trim()
+        .default("")
+        .refine(
+          (value) =>
+            value === "" ||
+            (/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value) &&
+              ![".", ".."].includes(value.split("/")[1])),
+          "githubCollection.repository must be owner/repository",
+        ),
+      ref: z
+        .string()
+        .trim()
+        .default("")
+        .transform((value) => value.replace(/^refs\/tags\//, ""))
+        .refine(
+          (value) =>
+            value === "" ||
+            (/^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(value) &&
+              !value.startsWith("refs/") &&
+              !value.includes("..") &&
+              !value.includes("//") &&
+              value
+                .split("/")
+                .every(
+                  (part) =>
+                    !part.startsWith(".") &&
+                    !part.endsWith(".") &&
+                    !part.endsWith(".lock") &&
+                    part !== "",
+                )),
+          "githubCollection.ref must name a fixed release tag",
+        ),
+    })
+    .strict()
+    .superRefine((value, ctx) => {
+      if (Boolean(value.repository) !== Boolean(value.ref))
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "githubCollection.repository and githubCollection.ref must both be set",
+        });
+    })
+    .default(DEFAULT_CONFIG.githubCollection),
   scraper: z
     .object({
       maxPages: z.coerce.number().int().default(DEFAULT_CONFIG.scraper.maxPages),
@@ -588,6 +640,29 @@ export type AppConfig = Omit<ParsedAppConfig, "embeddings" | "scraper"> & {
 // Get defaults from the schema
 export const defaults = AppConfigSchema.parse({}) as AppConfig;
 
+/**
+ * Reads the execution credential directly from the environment without adding it to serializable config.
+ * @param config Effective service settings.
+ * @returns Repository, fixed tag and token, or null when collection is disabled.
+ */
+export function getGitHubCollectionConfig(config: AppConfig): {
+  repository: string;
+  ref: string;
+  token: string;
+} | null {
+  if (!config.githubCollection.repository) return null;
+  const token = process.env.DOCS_MCP_GITHUB_COLLECTION_TOKEN?.trim();
+  if (!token)
+    throw new CollectionError({
+      code: "GITHUB_CONFIG",
+      stage: "github",
+      retryable: false,
+      message:
+        "Set DOCS_MCP_GITHUB_COLLECTION_TOKEN for the configured collection repository (Actions: write).",
+    });
+  return { ...config.githubCollection, token };
+}
+
 // --- Mapping Configuration ---
 // Maps flat env vars and CLI args to the nested config structure
 
@@ -774,6 +849,12 @@ export function loadConfig(
     return markVectorDimensionSource(
       parseResult.data as AppConfig,
       vectorDimensionWasExplicit,
+    );
+  }
+
+  if (parseResult.error.issues.some((issue) => issue.path[0] === "githubCollection")) {
+    throw new Error(
+      "Invalid githubCollection configuration: set a valid owner/repository and fixed release tag together; credentials belong only in DOCS_MCP_GITHUB_COLLECTION_TOKEN.",
     );
   }
 

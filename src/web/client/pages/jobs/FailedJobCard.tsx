@@ -12,7 +12,12 @@ import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { LibIcon } from "../../components/LibIcon";
 import { Pill } from "../../components/Pill";
-import { formatRelative, jobPageCounts } from "./format";
+import {
+  collectionPhaseLabel,
+  collectionProgressText,
+  formatRelative,
+  jobPageCounts,
+} from "./format";
 import type { Job } from "./types";
 
 export interface FailedJobCardProps {
@@ -55,7 +60,11 @@ export function FailedJobCard({
               onClick={() => onRetry(job)}
             >
               <Icon name="i-refresh" size="sm" />
-              Retry
+              {job.failure?.code === "ARTIFACT_EXPIRED"
+                ? "Collect again"
+                : job.phase === "importing"
+                  ? "Retry import"
+                  : "Retry"}
             </Button>
           ) : null}
           {onEditAndRetry ? (
@@ -66,15 +75,25 @@ export function FailedJobCard({
         </div>
       </div>
       <div className="jobc__error">
-        <span className="t">Error</span> — {job.errorMessage ?? "Unknown error"}
-        <span className="m">
-          Failed at depth {depth ?? 0} ·{" "}
-          {indexed !== null
-            ? `${indexed.toLocaleString()} pages indexed`
-            : "pages indexed unknown"}{" "}
-          after {processed.toLocaleString()} of{" "}
-          {expected ? expected.toLocaleString() : "?"} processed
-        </span>
+        <span className="t">Error</span> —{" "}
+        {job.failure?.message ??
+          job.errorMessage ??
+          job.error?.message ??
+          "Unknown error"}
+        {job.phase ? (
+          <span className="m">
+            {collectionPhaseLabel(job)} · {collectionProgressText(job)}
+          </span>
+        ) : (
+          <span className="m">
+            Failed at depth {depth ?? 0} ·{" "}
+            {indexed !== null
+              ? `${indexed.toLocaleString()} pages indexed`
+              : "pages indexed unknown"}{" "}
+            after {processed.toLocaleString()} of{" "}
+            {expected ? expected.toLocaleString() : "?"} processed
+          </span>
+        )}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
   defaults,
   getConfigMappedCliKeys,
   getConfigValue,
+  getGitHubCollectionConfig,
   isValidConfigPath,
   isVectorDimensionExplicit,
   loadConfig,
@@ -89,6 +90,80 @@ function yamlWithSetting(setting: string, value: unknown): string {
   node[keys[keys.length - 1]] = value;
   return yaml.stringify(root);
 }
+
+describe("GitHub collection configuration", () => {
+  it("is disabled by default and does not use source GitHub credentials", () => {
+    vi.stubEnv("GITHUB_TOKEN", "source-secret");
+    vi.stubEnv("GH_TOKEN", "source-secret");
+    const config = loadWithoutFile();
+    expect(config.githubCollection).toEqual({ repository: "", ref: "" });
+    expect(getGitHubCollectionConfig(config)).toBeNull();
+  });
+
+  it("reads repository and tag through the normal environment mapping", () => {
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REPOSITORY", "owner/repo");
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REF", "refs/tags/collection-v1");
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_TOKEN", "execution-secret");
+    const config = loadWithoutFile();
+    expect(getGitHubCollectionConfig(config)).toEqual({
+      repository: "owner/repo",
+      ref: "collection-v1",
+      token: "execution-secret",
+    });
+    expect(JSON.stringify(config)).not.toContain("execution-secret");
+    expect(isValidConfigPath("githubCollection.token")).toBe(false);
+  });
+
+  it("never writes or displays the environment credential", () => {
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REPOSITORY", "owner/repo");
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REF", "collection-v1");
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_TOKEN", "execution-secret");
+    const config = loadConfig();
+    const saved = fs.readFileSync(managedConfigPath(), "utf8");
+    expect(saved).not.toContain("execution-secret");
+    expect(saved).not.toContain("token:");
+    expect(JSON.stringify(config)).not.toContain("execution-secret");
+  });
+
+  it("reports a missing execution token without using a source token", () => {
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REPOSITORY", "owner/repo");
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REF", "collection-v1");
+    vi.stubEnv("GITHUB_TOKEN", "source-secret");
+    expect(() => getGitHubCollectionConfig(loadWithoutFile())).toThrow(
+      "DOCS_MCP_GITHUB_COLLECTION_TOKEN",
+    );
+  });
+
+  it.each([
+    ["owner/repo", ""],
+    ["", "collection-v1"],
+    ["https://github.com/owner/repo", "v1"],
+    ["owner/repo/extra", "v1"],
+    ["owner/repo", "refs/heads/main"],
+    ["owner/repo", "a..b"],
+    ["owner/repo", "v1\nmalicious"],
+    ["owner/repo", "v1.lock"],
+  ])("rejects incomplete or invalid repository/ref (%s, %s)", (repository, ref) => {
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REPOSITORY", repository);
+    vi.stubEnv("DOCS_MCP_GITHUB_COLLECTION_REF", ref);
+    expect(() => loadWithoutFile()).toThrow(/Invalid githubCollection configuration/);
+  });
+
+  it("rejects credentials in the config file without returning their values in the error", () => {
+    const configPath = writeConfigFile(
+      "credential.yaml",
+      "githubCollection:\n  repository: owner/repo\n  ref: v1\n  token: file-secret\n",
+    );
+    expect(() => loadConfig({}, { configPath })).toThrow(
+      "credentials belong only in DOCS_MCP_GITHUB_COLLECTION_TOKEN",
+    );
+    try {
+      loadConfig({}, { configPath });
+    } catch (error) {
+      expect(String(error)).not.toContain("file-secret");
+    }
+  });
+});
 
 describe("loadConfig", () => {
   it("writes the managed default config on first load, without instructions", () => {
