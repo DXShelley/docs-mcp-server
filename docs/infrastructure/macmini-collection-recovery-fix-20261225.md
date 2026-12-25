@@ -40,3 +40,9 @@ OpenAI 请求来源为 `https://platform.openai.com/docs/guides/text`，实际�
 Python 本轮真实失败属于来源请求超时，未复现历史的渲染 `PARSE`；可选渲染超时降级通过受控回归和真实 Chromium 策略测试验证。真实 GitHub 交付成功；503、断流、短 EOF、空闲超时等网络恢复由隔离故障注入覆盖，生产服务不注入断网，也不据此推定全部历史网络错误已归因。
 
 两个独立验收库保留：`acceptance-recovery-python@20261225t030159z`、`acceptance-recovery-openai@20261225t030159z`。验收后无活动 collection jobs。机器可读的任务、run、摘要和查询证据见 [JSON](macmini-collection-recovery-fix-20261225.json)。
+
+## 再次部署
+
+2026-12-25 11:15（Asia/Shanghai）按用户要求重新构建并部署提交 `cb15f539d8f6`，release 为 `/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-redeploy-cb15f539d8f6`，继续包含修复提交 `5ab71053`。启动配置及数据库在重启前备份；launchd 启动的新进程工作目录与该 release 一致。
+
+HTTP 健康检查返回 200，MCP 握手返回 `4.0.0`，12 个工具发现正常。Python 和 OpenAI 的默认版本搜索、指定版本阅读均通过；两个验收库的正文、元数据和向量摘要在重启前后一致。数据库继续保留 30 个库、30 个版本、36 页、657 个分块和 657 个向量，无活动采集任务。本次不重复触发 GitHub 抓取。部署回执见 [JSON](macmini-collection-redeploy-20261225.json)。

@@ -1,0 +1,42 @@
+{
+  "deployment": {
+    "commit": "cb15f539d8f649000c2bf72de495cfd4644b2e25",
+    "release": "/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-redeploy-cb15f539d8f6",
+    "backup": "/var/folders/v4/tghlx1zj31121ls7_3d5h28m0000gn/T/docs-mcp-before-redeploy-20261225T111404-ka867s8p",
+    "health": "ready"
+  },
+  "verifiedAt": "2026-12-25T03:15:00.409712+00:00",
+  "httpStatus": 200,
+  "server": {
+    "name": "docs-mcp-server",
+    "version": "4.0.0"
+  },
+  "toolCount": 12,
+  "counts": {
+    "libraries": 30,
+    "versions": 30,
+    "pages": 36,
+    "chunks": 657,
+    "vectors": 657
+  },
+  "queries": {
+    "acceptance-recovery-python": {
+      "search": "passed",
+      "read": "passed",
+      "chunks": 4,
+      "unchangedDigest": "15de609fd2908341058b1d1796ee721844c6f0db9db72326d007f1cb18d0e1cf",
+      "pageUrl": "https://docs.python.org/release/3.9.7/library/base64.html"
+    },
+    "acceptance-recovery-openai": {
+      "search": "passed",
+      "read": "passed",
+      "chunks": 6,
+      "unchangedDigest": "93c3c5bb29c533acb929a2127b268e243d1249d88192eab4847c37ef314c2e54",
+      "pageUrl": "https://developers.openai.com/api/docs/guides/text"
+    }
+  },
+  "activeJobs": 0,
+  "pid": 92094,
+  "processCwd": "/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-redeploy-cb15f539d8f6",
+  "passed": true
+}
