@@ -1,6 +1,15 @@
-import { type Browser, chromium, type Route } from "playwright";
+import {
+  type Browser,
+  chromium,
+  errors as playwrightErrors,
+  type Route,
+} from "playwright";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AppConfig, DEFAULT_CONFIG } from "../../utils/config";
+import { AccessPolicyError, HttpStatusError } from "../../utils/errors";
+import { AuthenticationRequiredError } from "../failures";
+import { FetchStatus } from "../fetcher/types";
+import { HtmlPipeline } from "../pipelines/HtmlPipeline";
 import { ScrapeMode, type ScraperOptions } from "../types";
 import {
   extractCredentialsAndOrigin,
@@ -128,6 +137,7 @@ function fakeRoute(
       resourceType: () => request.resourceType ?? "script",
       method: () => request.method ?? "GET",
       headers: () => request.headers ?? {},
+      frame: () => ({ parentFrame: () => null }),
     }),
     abort: vi.fn().mockResolvedValue(undefined),
     fulfill: vi.fn().mockResolvedValue(undefined),
@@ -319,13 +329,88 @@ describe("HtmlPlaywrightMiddleware", () => {
   });
 
   describe("failures", () => {
+    it.each([
+      new AccessPolicyError("Blocked redirect"),
+      new AuthenticationRequiredError(401),
+      new HttpStatusError("Rate limited", false, 429),
+      new Error("page.goto: net::ERR_BLOCKED_BY_CLIENT"),
+    ])(
+      "keeps policy and authentication failures fatal in auto mode: %s",
+      async (error) => {
+        const page = fakePage();
+        page.goto.mockRejectedValue(error);
+        launch(fakeBrowser(page).browser);
+        const context = htmlContext(undefined, { scrapeMode: ScrapeMode.Auto });
+        await middleware.process(context, next);
+        expect(context.errors).toEqual([error]);
+        expect(context.warnings ?? []).toEqual([]);
+      },
+    );
+    it.each([
+      ["usable static HTML", FETCHED_HTML, true],
+      [
+        "a loading shell",
+        "<html><body><div id='root'>Loading...</div></body></html>",
+        false,
+      ],
+      [
+        "an image-only shell",
+        "<html><body><div id='root'></div><img alt='Product' src='logo.png'></body></html>",
+        false,
+      ],
+      [
+        "an empty application shell",
+        "<html><body><div id='root'></div></body></html>",
+        false,
+      ],
+    ])(
+      "only accepts fetched content after a render failure when it contains text: %s",
+      async (_label, html, usable) => {
+        const error = new playwrightErrors.TimeoutError(
+          "Simulated optional render timeout",
+        );
+        const page = fakePage();
+        page.goto.mockRejectedValue(error);
+        launch(fakeBrowser(page).browser);
+        const pipeline = new HtmlPipeline({
+          ...DEFAULT_CONFIG,
+          scraper: makeScraperConfig(),
+        });
+        try {
+          const result = await pipeline.process(
+            {
+              source: "https://example.com/page",
+              content: html,
+              mimeType: "text/html",
+              status: FetchStatus.SUCCESS,
+            },
+            {
+              url: "https://example.com/page",
+              library: "static-fallback",
+              version: "",
+              scrapeMode: ScrapeMode.Auto,
+            },
+          );
+          expect(result.errors).toEqual(usable ? [] : [error]);
+          expect(result.warnings ?? []).toEqual(usable ? [error] : []);
+          expect(result.chunks?.some((chunk) => chunk.content.trim())).toBe(usable);
+        } finally {
+          await pipeline.close();
+        }
+      },
+    );
+
     it("keeps the fetched HTML, records the error and keeps the browser when navigation or the body wait fails", async () => {
       const cases = [
-        ["navigation fails", "goto", new Error("Simulated navigation failure")],
+        [
+          "navigation times out",
+          "goto",
+          new playwrightErrors.TimeoutError("Navigation deadline"),
+        ],
         [
           "the body never appears",
           "waitForSelector",
-          new Error("Timeout 5000ms exceeded"),
+          new playwrightErrors.TimeoutError("Timeout 5000ms exceeded"),
         ],
       ] as const;
 
@@ -342,7 +427,8 @@ describe("HtmlPlaywrightMiddleware", () => {
         await middleware.process(context, next);
 
         expect.soft(context.content, label).toBe(FETCHED_HTML);
-        expect.soft(context.errors, label).toEqual([error]);
+        expect.soft(context.errors, label).toEqual([]);
+        expect.soft(context.warnings, label).toEqual([error]);
         expect.soft(next, label).toHaveBeenCalledOnce();
         expect.soft(page.close, label).toHaveBeenCalled();
         expect.soft(browserContext.close, label).toHaveBeenCalled();
@@ -445,8 +531,9 @@ describe("HtmlPlaywrightMiddleware", () => {
           await vi.runAllTimersAsync();
           await processing;
 
-          expect(context.errors).toHaveLength(1);
-          expect(context.errors[0].message).toContain("timed out");
+          expect(context.errors).toEqual([]);
+          expect(context.warnings).toHaveLength(1);
+          expect(context.warnings?.[0]?.message).toContain("timed out");
           expect(context.content).toBe(FETCHED_HTML);
           for (const name of opened) {
             expect(fakes[name].close).toHaveBeenCalled();

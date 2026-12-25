@@ -66,7 +66,9 @@ describe("Embedding service outage E2E", () => {
     const job = await h.scrape({}, { onExisting: "replace" });
 
     expect(job.status).toBe(PipelineJobStatus.FAILED);
-    expect(job.error?.message).toContain("Failed to generate embeddings");
+    expect(job.failure?.code).toBe("EMBEDDING");
+    expect(job.warning).toContain("Previously published documentation");
+    expect(await h.contentOf(site.url("/alpha"))).toContain("Alpha");
   });
 
   it("stops the scrape at the first page that cannot be embedded", async () => {

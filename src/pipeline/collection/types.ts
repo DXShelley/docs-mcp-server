@@ -95,6 +95,7 @@ export const collectionFailureSchema = z
       "DISPATCH_UNKNOWN",
       "ARTIFACT_INVALID",
       "ARTIFACT_EXPIRED",
+      "EMPTY_COLLECTION",
       "EMBEDDING",
       "INDEX",
       "UNKNOWN",

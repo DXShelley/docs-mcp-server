@@ -68,7 +68,7 @@ export class PipelineWorker {
   async executeCollection(
     job: InternalPipelineJob,
     callbacks: WorkerCallbacks,
-    github: GitHubCollectionClient,
+    github: GitHubCollectionClient | null,
     artifactPath: string,
   ): Promise<string | null> {
     const lease = job.collectionLease;
@@ -84,7 +84,8 @@ export class PipelineWorker {
         completion.failures.length ||
         !["queue-exhausted", "max-pages"].includes(completion.reason)
       ) {
-        if (!allowsGitHubFallback(completion.failures)) throw this.incomplete(completion);
+        if (state.localOnly || !github || !allowsGitHubFallback(completion.failures))
+          throw this.incomplete(completion);
         this.store.resetStagedVersion(lease);
         state = collections.save(lease, {
           phase: "waiting_github",
@@ -100,10 +101,15 @@ export class PipelineWorker {
       }
       await callbacks.onJobStatusChange?.(job);
     }
-    if (["waiting_github", "github_collecting", "downloading"].includes(state.phase))
+    if (["waiting_github", "github_collecting", "downloading"].includes(state.phase)) {
+      if (!github)
+        throw new Error("Remote collection requires a configured GitHub client.");
       await this.collectRemote(job, lease, github, artifactPath, callbacks);
+    }
     state = collections.assertLease(lease).state;
     if (state.artifact) {
+      if (!github)
+        throw new Error("Artifact validation requires a configured GitHub client.");
       const artifact = state.artifact;
       if (artifact.expiresAt <= Date.now()) throw this.expired();
       const run = await github.getRun(
@@ -186,7 +192,11 @@ export class PipelineWorker {
         collections.save(lease, { staged: true });
       }
     }
-    collections.save(lease, { phase: "importing", failure: undefined });
+    collections.save(lease, {
+      phase: "importing",
+      failure: undefined,
+      deliveryFailures: 0,
+    });
     await callbacks.onJobStatusChange?.(job);
     await this.store.prepareStagedVersion(lease, signal, async () => {
       await callbacks.onJobStatusChange?.(job);
@@ -375,7 +385,7 @@ export class PipelineWorker {
     const collections = this.store.collections;
     const record = collections.assertLease(lease);
     let completion: ScrapeCompletion;
-    this.store.resetStagedVersion(lease, record.state.refresh);
+    this.store.resetStagedVersion(lease, record.state.refresh || record.state.append);
     let writeFailure: unknown;
     try {
       const summary = await this.scraperService.scrape(

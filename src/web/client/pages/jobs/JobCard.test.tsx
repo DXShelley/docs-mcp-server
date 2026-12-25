@@ -73,7 +73,7 @@ describe("collection job cards", () => {
     expect(html).toContain("Cannot reach GitHub");
   });
 
-  it.each(["EMBEDDING", "ARTIFACT_EXPIRED"] as const)(
+  it.each(["EMBEDDING", "ARTIFACT_EXPIRED", "EMPTY_COLLECTION"] as const)(
     "offers the appropriate recovery action for %s",
     (code) => {
       const html = renderToStaticMarkup(
@@ -87,7 +87,7 @@ describe("collection job cards", () => {
               stage: "import",
               retryable: code === "EMBEDDING",
               message:
-                code === "ARTIFACT_EXPIRED"
+                code !== "EMBEDDING"
                   ? "Artifact expired. Refresh again to collect."
                   : "Embedding failed; retry import.",
             },
@@ -96,10 +96,32 @@ describe("collection job cards", () => {
           onRetry={vi.fn()}
         />,
       );
-      expect(html).toContain(
-        code === "ARTIFACT_EXPIRED" ? "Collect again" : "Retry import",
-      );
+      expect(html).toContain(code !== "EMBEDDING" ? "Collect again" : "Retry import");
       expect(html).not.toContain("Failed at depth");
     },
   );
+
+  it("shows the surviving index and offers delivery retry for a failed download", () => {
+    const html = renderToStaticMarkup(
+      <FailedJobCard
+        job={{
+          ...job,
+          status: PipelineJobStatus.FAILED,
+          phase: "downloading",
+          warning:
+            "Previously published documentation remains available for search and reading.",
+          failure: {
+            code: "REMOTE_EXECUTION",
+            stage: "delivery",
+            retryable: true,
+            message: "Download interrupted.",
+          },
+        }}
+        now={1000}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Retry download");
+    expect(html).toContain("Previously published documentation remains available");
+  });
 });

@@ -45,6 +45,7 @@ import {
 } from "./collection/GitHubCollectionClient";
 import {
   CollectionError,
+  type CollectionRequest,
   collectionFingerprint,
   parseCollectionRequest,
   publicCollectionOptions,
@@ -172,6 +173,7 @@ export class PipelineManager implements IPipeline {
 
   private toPublicCollection(record: CollectionJobRecord): PipelineJob {
     const { state } = record;
+    const { headers: _headers, ...reportedScraperOptions } = state.scraperOptions;
     const status = record.status as PipelineJobStatus;
     return {
       id: record.id,
@@ -184,12 +186,12 @@ export class PipelineManager implements IPipeline {
           ? { message: state.failure.message }
           : null,
       warning:
-        record.status === "completed"
-          ? (state.warning ??
-            (state.importProgress?.chunksIndexed === 0
+        record.status === "cancelled"
+          ? null
+          : (state.warning ??
+            (record.status === "completed" && state.importProgress?.chunksIndexed === 0
               ? "No searchable content was stored for this version."
-              : null))
-          : null,
+              : null)),
       createdAt: new Date(record.createdAt),
       startedAt: record.startedAt === null ? null : new Date(record.startedAt),
       finishedAt: record.finishedAt === null ? null : new Date(record.finishedAt),
@@ -198,7 +200,7 @@ export class PipelineManager implements IPipeline {
       versionStatus: this.mapJobStatusToVersionStatus(status),
       sourceUrl: state.request.sourceUrl,
       scraperOptions: {
-        ...state.scraperOptions,
+        ...reportedScraperOptions,
         url: state.request.sourceUrl,
         library: state.request.library,
         version: state.request.version,
@@ -278,38 +280,36 @@ export class PipelineManager implements IPipeline {
     library: string,
     version: string,
     options: ScraperOptions,
+    protectPublished = false,
   ): Promise<CollectionState | undefined> {
-    if (
-      !this.githubClient ||
-      options.clean === false ||
-      Object.keys(options.headers ?? {}).length
-    )
-      return undefined;
     let url: URL;
     try {
       url = new URL(options.url);
     } catch {
       return undefined;
     }
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password)
-      return undefined;
-    if (
+    if (!["http:", "https:"].includes(url.protocol)) return undefined;
+    const hasCredentials =
+      Boolean(url.username || url.password) ||
       [...url.searchParams.keys()].some((key) =>
         /^(access_token|token|api_key|apikey|password|secret|authorization)$/i.test(key),
-      )
-    )
-      return undefined;
+      );
+    let remoteEligible =
+      Boolean(this.githubClient) &&
+      !hasCredentials &&
+      options.clean !== false &&
+      Object.keys(options.headers ?? {}).length === 0;
     if (
       ["github.com", "www.github.com"].includes(url.hostname) &&
       Object.keys(await resolveGitHubAuth()).length
     )
-      return undefined;
+      remoteEligible = false;
     const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
     if (
       (!hostname.includes(".") && !hostname.includes(":")) ||
       /(?:^|\.)(?:localhost|local|internal)$/.test(hostname)
     )
-      return undefined;
+      remoteEligible = false;
     // Do not add a DNS preflight: a failed local resolver is a reason to use runner DNS.
     if (net.isIP(hostname)) {
       try {
@@ -318,30 +318,44 @@ export class PipelineManager implements IPipeline {
           publicOnly: true,
         }).assertNetworkUrlAllowed(options.url);
       } catch (error) {
-        if (classifySourceFailure(error).code === "POLICY") return undefined;
+        if (classifySourceFailure(error).code === "POLICY") remoteEligible = false;
       }
     }
-    const request = parseCollectionRequest(
-      JSON.stringify({
-        schemaVersion: 1,
-        jobId,
-        attemptId: uuidv4(),
-        library,
-        version,
-        sourceUrl: options.url,
-        options: publicCollectionOptions(options, this.appConfig),
-        networkPolicy: {
-          ...this.appConfig.scraper.security.network,
-          allowPrivateNetworks: false,
-          allowInvalidTls: false,
-        },
-      }),
-    );
+    if (!remoteEligible && !protectPublished) return undefined;
+    const request: CollectionRequest = {
+      schemaVersion: 1,
+      jobId,
+      attemptId: uuidv4(),
+      library,
+      version,
+      sourceUrl: options.url,
+      options: publicCollectionOptions(options, this.appConfig),
+      networkPolicy: {
+        ...this.appConfig.scraper.security.network,
+        allowPrivateNetworks: false,
+        allowInvalidTls: false,
+      },
+    };
+    // Local-only checkpoints retain the actual source for restart. The portable
+    // public protocol is validated only for requests eligible for dispatch.
+    if (remoteEligible) parseCollectionRequest(JSON.stringify(request));
+    const {
+      url: _url,
+      library: _library,
+      version: _version,
+      initialQueue: _queue,
+      isRefresh: _refresh,
+      ...persistedOptions
+    } = options;
     return {
       request,
-      github: { ...this.appConfig.githubCollection },
-      scraperOptions: request.options,
+      github: remoteEligible ? { ...this.appConfig.githubCollection } : undefined,
+      localOnly: !remoteEligible,
+      scraperOptions: remoteEligible
+        ? request.options
+        : { ...persistedOptions, ...request.options },
       refresh: options.isRefresh === true,
+      append: options.clean === false,
       phase: "local_collecting",
       attempts: [],
     };
@@ -846,17 +860,31 @@ export class PipelineManager implements IPipeline {
       library,
       normalizedVersion,
       normalizedOptions,
+      policy === "replace",
     );
+    const previousAttempt = retryFrom?.state.attempts.at(-1);
+    const resumeDelivery =
+      retryFrom?.state.phase === "downloading" &&
+      !retryFrom.state.manifest &&
+      previousAttempt?.runId !== undefined &&
+      previousAttempt.conclusion === "success" &&
+      (!retryFrom.state.artifact ||
+        previousAttempt.runId === retryFrom.state.artifact.runId);
     if (
       collection &&
-      retryFrom?.state.artifact &&
-      retryFrom.state.manifest?.result === "complete" &&
+      retryFrom &&
+      ((retryFrom.state.artifact && retryFrom.state.manifest?.result === "complete") ||
+        resumeDelivery) &&
       retryFrom.state.failure?.code !== "ARTIFACT_EXPIRED" &&
+      retryFrom.state.failure?.code !== "EMPTY_COLLECTION" &&
       collectionFingerprint(collection.request) ===
-        collectionFingerprint(retryFrom.state.artifact.request) &&
+        collectionFingerprint(
+          retryFrom.state.artifact?.request ?? retryFrom.state.request,
+        ) &&
       JSON.stringify(collection.github) === JSON.stringify(retryFrom.state.github)
     ) {
-      collection.phase = "importing";
+      collection.phase =
+        retryFrom.state.manifest?.result === "complete" ? "importing" : "downloading";
       collection.artifact = retryFrom.state.artifact;
       collection.manifest = retryFrom.state.manifest;
       collection.attempts = retryFrom.state.attempts;
@@ -1425,7 +1453,10 @@ export class PipelineManager implements IPipeline {
     const lease = job.collectionLease;
     if (!lease) throw new CollectionLeaseError();
     try {
-      if (!this.githubClient)
+      if (
+        !this.githubClient &&
+        !this.store.collections.assertLease(lease).state.localOnly
+      )
         throw new CollectionError({
           code: "GITHUB_CONFIG",
           stage: "github",
@@ -1463,8 +1494,22 @@ export class PipelineManager implements IPipeline {
           break;
         } catch (error) {
           if (!(error instanceof GitHubApiError) || !error.failure.retryable) throw error;
-          this.store.collections.save(lease, { failure: error.failure });
+          const state = this.store.collections.assertLease(lease).state;
+          const deliveryRound =
+            state.phase === "downloading" ||
+            error.failure.stage === "delivery" ||
+            (state.phase === "importing" && state.artifact !== undefined);
+          const deliveryFailures =
+            (state.deliveryFailures ?? 0) + (deliveryRound ? 1 : 0);
+          this.store.collections.save(lease, {
+            failure: error.failure,
+            deliveryFailures,
+            warning: await this.publishedIndexWarning(job),
+          });
           this.eventBus.emit(EventType.JOB_STATUS_CHANGE, this.toPublicJob(job));
+          // Each delivery operation already retries three times. Stop after
+          // three exhausted rounds; an explicit retry retains the remote run.
+          if (deliveryRound && deliveryFailures >= 3) throw error;
           await delay(Math.max(30_000, error.retryAfterMs), undefined, {
             signal: job.abortController.signal,
           });
@@ -1508,6 +1553,9 @@ export class PipelineManager implements IPipeline {
                     ? "Embedding failed; retry the import with the existing collection result."
                     : "Collection staging or indexing failed; the published version is unchanged.",
               };
+        this.store.collections.save(lease, {
+          warning: await this.publishedIndexWarning(job),
+        });
         this.store.collections.fail(lease, failure);
         job.error = new CollectionError(failure);
         await this.updateJobStatus(job, PipelineJobStatus.FAILED, failure.message);
@@ -1518,6 +1566,22 @@ export class PipelineManager implements IPipeline {
       this.store.collections.release(lease);
       job.collectionLease = undefined;
     }
+  }
+
+  /** Reports an available published index without masking the original job error. */
+  private async publishedIndexWarning(job: InternalPipelineJob): Promise<string | null> {
+    try {
+      if (job.versionId != null) {
+        return (await this.store.countChunksByVersionId(job.versionId)) > 0
+          ? "Previously published documentation remains available for search and reading."
+          : "No previously published documentation is available for this version.";
+      }
+    } catch {
+      logger.debug(
+        "Could not check the previous index while reporting a collection failure.",
+      );
+    }
+    return null;
   }
 
   /**

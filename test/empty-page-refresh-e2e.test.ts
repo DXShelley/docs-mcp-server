@@ -35,7 +35,8 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
   });
 
   it("records a page that became empty and stores its new etag", async () => {
-    site.page("/article", leafPage("Article", `${PHRASE}.`), { etag: '"article-v1"' });
+    site.page("/article/retained", leafPage("Retained", "Other useful documentation."));
+    site.page("/article", leafPage("Article", `${PHRASE}.`) + '<a href="/article/retained">Other</a>', { etag: '"article-v1"' });
     expect((await h.scrape()).status).toBe(PipelineJobStatus.COMPLETED);
     expect(await h.contentOf(ARTICLE)).toContain(PHRASE);
 
@@ -66,7 +67,8 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
     ["an empty front matter block", "---\n---\n"],
     ["an HTML comment only", "<!-- nothing here -->\n"],
   ])("records a page left with %s as empty", async (_label, markdown) => {
-    site.page("/article", `# Article\n\n${PHRASE}.\n`, {
+    site.page("/article/retained", leafPage("Retained", "Other useful documentation."));
+    site.page("/article", `# Article\n\n${PHRASE}.\n\n[Other](/article/retained)\n`, {
       type: "text/markdown",
       etag: '"article-v1"',
     });
@@ -95,19 +97,18 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
       type: "application/pdf",
       etag: '"article-v2-broken"',
     });
-    expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    expect((await h.refresh()).status).toBe(PipelineJobStatus.FAILED);
     expect(await h.contentOf(ARTICLE)).toContain(PHRASE);
     expect((await h.storedPage(ARTICLE))?.etag).toBe('"article-v1"');
 
-    // Refresh 2: the conditional request still carries v1, so the server has
-    // no reason to answer 304, and the fault is retried rather than frozen in
-    // place. Had the broken etag been stored, it would have been sent instead.
+    // Refresh 2 re-collects the failed scope. The broken validator was never
+    // published, so the extraction fault cannot be frozen behind a 304.
     site.page("/article", leafPage("Article", `${PHRASE}, restored.`), {
       etag: '"article-v3"',
     });
     expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
 
-    expect(site.requestsTo("/article").at(-1)?.ifNoneMatch).toBe('"article-v1"');
+    expect(site.requestsTo("/article").at(-1)?.ifNoneMatch).not.toBe('"article-v2-broken"');
     expect(await h.contentOf(ARTICLE)).toContain(`${PHRASE}, restored.`);
     expect((await h.storedPage(ARTICLE))?.etag).toBe('"article-v3"');
   });

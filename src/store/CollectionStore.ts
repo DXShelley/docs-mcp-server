@@ -43,12 +43,16 @@ export interface CollectionArtifact {
   localPath?: string;
 }
 
-/** Serializable collection checkpoints; credentials and runtime signals never enter this state. */
+/** Serializable checkpoints; local-only options stay private and never enter a remote request. */
 export interface CollectionState {
   request: CollectionRequest;
   github?: { repository: string; ref: string };
   scraperOptions: VersionScraperOptions;
   refresh: boolean;
+  /** Copy the published snapshot without refreshing its existing pages on restart. */
+  append?: boolean;
+  /** Staging is local-only when credentials or source policy prohibit runner dispatch. */
+  localOnly?: boolean;
   phase: CollectionPhase;
   attempts: CollectionAttempt[];
   artifact?: CollectionArtifact;
@@ -56,6 +60,8 @@ export interface CollectionState {
   manifest?: CollectionManifest;
   staged?: boolean;
   failure?: CollectionFailure;
+  /** Consecutive exhausted delivery retry rounds, retained across worker restarts. */
+  deliveryFailures?: number;
   importProgress?: { pagesProcessed: number; pagesTotal: number; chunksIndexed: number };
   progress?: { pagesScraped: number; totalPages: number; pagesIndexed: number };
   cancellationReason?: "user" | "superseded" | "target-deleted";

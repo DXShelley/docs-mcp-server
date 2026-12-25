@@ -737,11 +737,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
         // and a dead entry there shouldn't abort a scrape whose real root URL
         // resolved fine (see llmstxt-discovery spec: llms.txt link failures
         // are not supposed to fail the overall scrape).
-        if (
-          this.isRequestedRoot(item, options) &&
-          !deletesStoredPage &&
-          !hasNewFallbackQueueItem
-        ) {
+        if (this.isRequestedRoot(item, options) && !hasNewFallbackQueueItem) {
           throw new HttpStatusError(`Root page not found: ${item.url}`, false, 404);
         }
 

@@ -229,21 +229,13 @@ describe("BaseScraperStrategy", () => {
       expect(eventFor(run.events, seed)?.deleted).toBeUndefined();
     });
 
-    it("treats a tracked start URL that is now missing as a deletion", async () => {
-      const run = await crawl(
-        { [ROOT]: notFound() },
-        { initialQueue: [stored(ROOT, 123, { depth: 0 })] },
-      );
-
-      expect(run.events).toEqual([
-        expect.objectContaining({
-          currentUrl: ROOT,
-          outcome: PageOutcome.Absent,
-          deleted: true,
-          pageId: 123,
-          result: null,
-        }),
-      ]);
+    it("fails a missing tracked start URL so a refresh cannot publish an empty index", async () => {
+      await expect(
+        crawl(
+          { [ROOT]: notFound() },
+          { initialQueue: [stored(ROOT, 123, { depth: 0 })] },
+        ),
+      ).rejects.toThrow("Root page not found");
     });
 
     it("does not fail a refresh when a tracked start URL becomes unprocessable", async () => {

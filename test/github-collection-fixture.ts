@@ -9,6 +9,7 @@ import { onTestFinished } from "vitest";
 import { CollectionArtifactWriter } from "../src/pipeline/collection/artifact";
 import { type CollectionRequest, parseCollectionRequest } from "../src/pipeline/collection/types";
 import { server } from "./mock-server";
+import type { ScrapeCompletion } from "../src/scraper/failures";
 
 /** A completed runner result served through the real GitHub client and artifact reader. */
 export interface MockCollectionRun {
@@ -20,9 +21,10 @@ export interface MockCollectionRun {
 /**
  * Serves collection v1 artifacts at the same API boundary as the real runner.
  * @param onDispatch Observes the persisted dispatch intent before GitHub accepts it.
+ * @param behavior Overrides the remote completion for failure and retry scenarios.
  * @returns Captured requests and completed runs for recovery and failure assertions.
  */
-export async function mockCollectionRunner(onDispatch?: (request: CollectionRequest) => Promise<void>) {
+export async function mockCollectionRunner(onDispatch?: (request: CollectionRequest) => Promise<void>, behavior: { completion?: ScrapeCompletion } = {}) {
   const directory = await mkdtemp(path.join(os.tmpdir(), "collection-runner-test-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const requests: CollectionRequest[] = [];
@@ -58,7 +60,7 @@ export async function mockCollectionRunner(onDispatch?: (request: CollectionRequ
         });
       const completedAt = new Date().toISOString();
       await writer.finish(request, { producerVersion: "fixture-v1", runId: id, runAttempt: 1, headSha: "a".repeat(40), startedAt: completedAt },
-        { reason: "queue-exhausted", outcomes: { stored: 2 }, failures: [] });
+        behavior.completion ?? { reason: "queue-exhausted", outcomes: { stored: 2 }, failures: [] });
       const zipPath = path.join(directory, `${id}.zip`);
       const output = createWriteStream(zipPath);
       const archive = new ZipArchive({ zlib: { level: 1 } });

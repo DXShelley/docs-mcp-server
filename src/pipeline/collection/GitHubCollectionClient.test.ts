@@ -725,6 +725,30 @@ describe("GitHub artifact delivery", () => {
     expect(urls).toBe(2);
   });
 
+  it("retries a short clean EOF using a fresh URL for the same artifact", async () => {
+    const { bytes, artifact, target } = await fixture();
+    let redirects = 0;
+    let downloads = 0;
+    server.use(
+      http.get(`${api}/actions/artifacts/456/zip`, () => {
+        redirects++;
+        return HttpResponse.redirect(`${blob}?delivery=${redirects}`, 302);
+      }),
+      http.get(blob, () => {
+        downloads++;
+        return new HttpResponse(
+          new Uint8Array(downloads === 1 ? bytes.subarray(0, 10) : bytes),
+        );
+      }),
+    );
+    const result = await client.downloadArtifact(artifact, target, signal);
+    expect(result.manifest.result).toBe("complete");
+    expect(await readFile(target)).toEqual(bytes);
+    expect(redirects).toBe(2);
+    expect(downloads).toBe(2);
+    expect((await readdir(directory)).some((file) => file.endsWith(".part"))).toBe(false);
+  });
+
   it.each([404, 410])(
     "reports removed metadata (%s) as artifact expiry",
     async (status) => {
@@ -780,11 +804,39 @@ describe("GitHub artifact delivery", () => {
   });
 
   it("rejects a corrupted ZIP digest before its contents can be staged", async () => {
-    const { metadata, artifact, target } = await fixture();
+    const { bytes, metadata, artifact, target } = await fixture();
+    let downloads = 0;
+    server.use(
+      http.get(blob, () => {
+        downloads++;
+        return new HttpResponse(new Uint8Array(bytes));
+      }),
+    );
     metadata.digest = `sha256:${"b".repeat(64)}`;
     await expect(client.downloadArtifact(artifact, target, signal)).rejects.toMatchObject(
       { failure: { code: "ARTIFACT_INVALID" } },
     );
+    expect(downloads).toBe(1);
+  });
+
+  it("bounds repeated short EOF retries and leaves an earlier validated file intact", async () => {
+    const { bytes, artifact, target } = await fixture();
+    await writeFile(target, "previous validated artifact");
+    let downloads = 0;
+    server.use(
+      http.get(blob, () => {
+        downloads++;
+        return new HttpResponse(new Uint8Array(bytes.subarray(0, 10)));
+      }),
+    );
+    await expect(client.downloadArtifact(artifact, target, signal)).rejects.toMatchObject(
+      {
+        failure: { stage: "delivery", retryable: true },
+      },
+    );
+    expect(downloads).toBe(3);
+    expect(await readFile(target, "utf8")).toBe("previous validated artifact");
+    expect((await readdir(directory)).some((file) => file.endsWith(".part"))).toBe(false);
   });
 
   it("cleans up a truncated stream and preserves an earlier local artifact", async () => {

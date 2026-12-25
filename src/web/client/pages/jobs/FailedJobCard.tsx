@@ -60,11 +60,14 @@ export function FailedJobCard({
               onClick={() => onRetry(job)}
             >
               <Icon name="i-refresh" size="sm" />
-              {job.failure?.code === "ARTIFACT_EXPIRED"
+              {job.failure?.code === "ARTIFACT_EXPIRED" ||
+              job.failure?.code === "EMPTY_COLLECTION"
                 ? "Collect again"
                 : job.phase === "importing"
                   ? "Retry import"
-                  : "Retry"}
+                  : job.phase === "downloading" && job.failure?.stage !== "source"
+                    ? "Retry download"
+                    : "Retry"}
             </Button>
           ) : null}
           {onEditAndRetry ? (
@@ -95,6 +98,11 @@ export function FailedJobCard({
           </span>
         )}
       </div>
+      {job.warning ? (
+        <div className="jobc__stats" role="status">
+          {job.warning}
+        </div>
+      ) : null}
     </div>
   );
 }

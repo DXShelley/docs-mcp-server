@@ -44,7 +44,7 @@ flowchart TD
 - Unchanged: nothing is written. The body is not downloaded, so the page's links are not followed.
 - Stored: the store embeds the new chunks, then in one transaction deletes the page's old chunks, updates the page row with the new ETag, and inserts the new chunks (`DocumentStore.addDocuments`). When a redirect moved the page, the same transaction removes the row under the old URL.
 - Empty: the page exists and holds nothing to index, so its chunks are deleted and its new ETag is stored. That includes a page whose text splits into no chunks, such as a Markdown file holding only an empty front matter block or an HTML comment. When the pipeline failed rather than finding no text, the stored page stays as it was, old ETag included, so the next refresh fetches it again.
-- Absent: the page row and its chunks are deleted (`DocumentStore.deletePage`). A `404` for a stored page is a deletion, not a failure, so it does not count toward `scraper.abortOnFailureRate`. A failed deletion fails the job. When the stored content came from another URL than the page's own, such as a Markdown file recorded under its HTML page, the refresh asks the page's own URL before it deletes anything.
+- Absent: a confirmed `404` for a stored child page removes its row and chunks and does not count toward `scraper.abortOnFailureRate`. A `404` at the requested root fails the update and preserves the previous index. When the stored content came from another URL than the page's own, such as a Markdown file recorded under its HTML page, the refresh asks the page's own URL before deciding whether the page is absent.
 - Excluded: the crawl's current options no longer admit the page, so it is deleted like an absent page, without being fetched. Like a `404`, it does not count toward `scraper.abortOnFailureRate`. See [Admission](#admission).
 - Skipped, or failed under `ignoreErrors`: nothing changes, and the stored page stays.
 
@@ -78,7 +78,7 @@ A page that still exists but that nothing links to any more stays indexed, since
 
 - The queue starts with every stored page. Unchanged pages yield no links, so a crawl from the root alone would stop at the first unchanged page. Checking each stored page with a conditional request costs one small request per unchanged page and finds every deletion.
 - Exclusion is a named outcome, not a fake `404`. Strategies report a page they would no longer admit through the admission hook, and the crawl skips the fetch and does not count it as a failure.
-- Deletion is immediate and complete. A `404` removes the page row and its chunks at once, so deleted content leaves search results right away. No history of deleted pages is kept.
+- Unmanaged incremental refreshes delete confirmed absent child pages immediately. Managed collections apply deletions in the staged snapshot and publish them atomically after the complete update succeeds. An empty managed replacement cannot overwrite an existing published index; clearing that version requires the explicit removal operation.
 - The ETag lives on the page row ([Data Storage](data-storage.md) has the schema) and is written in the same transaction as the page's chunks. A stored ETag therefore always describes the content the store holds, and a page whose processing failed keeps the ETag of the content that is still stored.
 
 The E2E suites `test/refresh-pipeline-e2e.test.ts`, `test/local-file-refresh-e2e.test.ts`, `test/empty-page-refresh-e2e.test.ts` and `test/markdown-identity-e2e.test.ts` pin these behaviors.

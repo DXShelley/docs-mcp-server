@@ -14,8 +14,10 @@ export interface PipelineResult {
   textContent?: string | null;
   /** Extracted links from the content. */
   links?: string[];
-  /** Any non-critical errors encountered during processing. */
+  /** Errors that make the result incomplete and prevent publication. */
   errors?: Error[];
+  /** Recoverable diagnostics retained alongside usable content. */
+  warnings?: Error[];
   /** Pre-split chunks from pipeline processing */
   chunks?: Chunk[];
 }

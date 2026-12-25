@@ -40,7 +40,7 @@ This document is the overview. The documents under [References](#references) cov
 
 ## GitHub 采集交付
 
-配置 `githubCollection.repository/ref` 及环境专用 `DOCS_MCP_GITHUB_COLLECTION_TOKEN` 后，共享 `PipelineManager` 为符合条件的公开 HTTP(S) 替换和刷新创建 durable collection。Web、MCP 和远程 worker 转发复用原入口。第一次本机尝试即使用 `CollectionStore` 暂存，完整成功后在同一事务发布正文、FTS、vector、来源设置和 completed 状态。
+共享 `PipelineManager` 为 HTTP(S) 替换和刷新创建 durable collection。未配置 GitHub、带认证信息或追加采集的任务使用仅本机暂存；追加复制已发布快照，恢复时不将旧页重建为刷新队列。配置 `githubCollection.repository/ref` 及环境专用 `DOCS_MCP_GITHUB_COLLECTION_TOKEN` 后，符合条件的公开来源可使用远程回退。Web、MCP 和远程 worker 转发复用原入口。第一次本机尝试即使用 `CollectionStore` 暂存，完整成功后在同一事务发布正文、FTS、vector、来源设置和 completed 状态。
 
 本机失败汇总仅含允许回退的来源错误时，`GitHubCollectionClient` 调度固定仓库、受保护 tag 上的 `collect-docs.yml`。独立 `collect` 命令在 GitHub-hosted runner 获取、解析和分块，不初始化数据库或 embedding。部署机器校验 collection v1 artifact 与 run 身份，使用现有 `VectorIndex` 索引暂存，再原子发布。它只需要到 GitHub API、artifact 存储和现有 embedding provider 的出站连接。
 
@@ -207,6 +207,8 @@ Most pipelines split in two phases: a structure-aware splitter cuts along the do
 Web fetches send the browser fingerprint's `Accept` header, which asks for HTML first. Markdown that a server converts on request leaves out the site navigation the crawler follows, so the scraper reads Markdown only where a site publishes it at its own URL. A Markdown response, from a `.md` URL or a caller's own `Accept` header, goes to `MarkdownPipeline`, and HTML goes to `HtmlPipeline`. During scrapes and refreshes, `WebScraperStrategy` also looks for an `llms.txt` file near the start URL and at the site root. It queues the Markdown links the file lists once the start page has fixed the crawl's scope, and fetches the `.md` variant of each listed page first. A page fetched as its Markdown variant is stored under its canonical URL, so both forms of a page are one page. Links to `llms.txt` and its `llms-*.txt` companions (`llms-full.txt`, `llms-small.txt`, ...) are never queued; a companion used as the start URL is indexed under its own URL and read as Markdown even when served as `text/plain`.
 
 #### Browser lifecycle
+
+In `auto` mode, HTML rendering waits for DOM content, then performs bounded body and dynamic-content checks. Typed render timeouts become warnings when the fetched HTML produces usable text chunks; empty, loading and image-only application shells and policy, authentication or rate-limit errors remain fatal. A policy denial during main-page navigation is retained even when the browser reports a timeout or extracts content afterward. Explicit `playwright` mode still requires a successful render. Warnings retain the original error separately from the fatal pipeline errors used to decide collection completeness.
 
 A web scrape runs one headless Chromium. `WebScraperStrategy` creates a `ManagedBrowser` ([src/scraper/fetcher/ManagedBrowser.ts](src/scraper/fetcher/ManagedBrowser.ts)) and hands it to both users of a browser: `BrowserFetcher`, which `AutoDetectFetcher` falls back to when a plain HTTP request meets a challenge or an anti-bot block, and `HtmlPlaywrightMiddleware`, which renders HTML in `playwright` and `auto` scrape modes. Each page gets its own browser context, so pages share the process but not cookies or storage.
 

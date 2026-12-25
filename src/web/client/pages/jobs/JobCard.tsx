@@ -164,6 +164,11 @@ export function JobCard({
           {job.failure.message}
         </div>
       ) : null}
+      {job.warning ? (
+        <div className="jobc__stats" role="status">
+          {job.warning}
+        </div>
+      ) : null}
 
       {isRunning && job.progress?.currentUrl ? (
         <div className="jobc__url">

@@ -757,10 +757,15 @@ export class GitHubCollectionClient {
           hash.update(chunk);
           await file.writeFile(chunk);
         }
-        if (
-          bytes !== metadata.size_in_bytes ||
-          (metadata.digest && metadata.digest !== `sha256:${hash.digest("hex")}`)
-        )
+        if (bytes < metadata.size_in_bytes)
+          throw new GitHubApiError({
+            code: "REMOTE_EXECUTION",
+            stage: "delivery",
+            retryable: true,
+            message:
+              "Artifact download ended before all bytes arrived. Retry the same artifact with a fresh signed URL; the published index is unchanged.",
+          });
+        if (metadata.digest && metadata.digest !== `sha256:${hash.digest("hex")}`)
           throw new CollectionError({
             code: "ARTIFACT_INVALID",
             stage: "delivery",

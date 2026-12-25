@@ -26,6 +26,7 @@ export interface CollectionFailure {
     | "DISPATCH_UNKNOWN"
     | "ARTIFACT_INVALID"
     | "ARTIFACT_EXPIRED"
+    | "EMPTY_COLLECTION"
     | "EMBEDDING"
     | "INDEX"
     | "UNKNOWN";

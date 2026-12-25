@@ -1509,6 +1509,23 @@ export class DocumentStore {
       ) {
         throw new StoreError("Cannot publish an incomplete collection.");
       }
+      const hasPublishedContent = this.db
+        .prepare(`SELECT 1 FROM documents d JOIN pages p ON p.id = d.page_id
+          WHERE p.version_id = ? AND length(trim(d.content)) > 0 LIMIT 1`)
+        .get(job.versionId);
+      const hasStagedContent = this.db
+        .prepare(`SELECT 1 FROM collection_chunks c JOIN collection_pages p ON p.id = c.page_id
+          WHERE p.job_id = ? AND length(trim(c.content)) > 0 LIMIT 1`)
+        .get(job.id);
+      if (hasPublishedContent && !hasStagedContent) {
+        throw new CollectionError({
+          code: "EMPTY_COLLECTION",
+          stage: "import",
+          retryable: false,
+          message:
+            "An empty update cannot replace published documentation. The previous index remains searchable; remove the version explicitly to delete it.",
+        });
+      }
       if (artifact && artifact.expiresAt <= Date.now()) {
         throw new CollectionError({
           code: "ARTIFACT_EXPIRED",

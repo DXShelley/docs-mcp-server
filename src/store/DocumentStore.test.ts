@@ -241,6 +241,19 @@ describe("DocumentStore - collection staging", () => {
     expect(await store.findByContent("lib", "1", "publishedquartz", 10)).toHaveLength(1);
   });
 
+  it("rejects an empty replacement without deleting the published index", async () => {
+    store.resetStagedVersion(lease);
+    store.collections.save(lease, {
+      completion: { reason: "queue-exhausted", outcomes: { absent: 1 }, failures: [] },
+    });
+    await store.prepareStagedVersion(lease, new AbortController().signal);
+    expect(() => store.publishStagedVersion(lease)).toThrow(
+      "An empty update cannot replace published documentation",
+    );
+    expect(await store.findByContent("lib", "1", "publishedquartz", 10)).toHaveLength(1);
+    expect(await store.getPagesByVersionId(versionId)).toHaveLength(1);
+  });
+
   it("replays pages idempotently and keeps published Markdown over competing HTML", () => {
     const markdown = {
       ...createScrapeResult("Markdown", url, "preferred"),

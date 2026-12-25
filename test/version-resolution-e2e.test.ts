@@ -17,7 +17,7 @@ import { pipelineRouter } from "../src/pipeline/trpc/router";
 import { appRouter, createAppRouterContext } from "../src/services/appRouter";
 import { buildSystemInfo } from "../src/services/systemInfo";
 import { DocumentManagementService } from "../src/store/DocumentManagementService";
-import { normalizeVersionLabel } from "../src/store/types";
+import { normalizeVersionLabel, VersionStatus } from "../src/store/types";
 import { RefreshVersionTool } from "../src/tools/RefreshVersionTool";
 import { ScrapeTool } from "../src/tools/ScrapeTool";
 import { SearchTool } from "../src/tools/SearchTool";
@@ -154,7 +154,9 @@ describe("Version resolution end-to-end", () => {
         await labelFromEntryPoint(writers[i % writers.length], library, variant);
       }
 
-      expect(await docService.listVersions(library)).toEqual(["1.0.0"]);
+      // Unpublished managed jobs stay out of the searchable version list.
+      const rows = (await docService.getVersionsByStatus([VersionStatus.QUEUED])).filter((row) => row.library_name === library);
+      expect(rows.map((row) => row.name)).toEqual(["1.0.0"]);
     });
 
     it("treats an empty or whitespace-only label as unversioned at every entry point", async () => {
@@ -186,7 +188,8 @@ describe("Version resolution end-to-end", () => {
 
       // ScrapeTool used to coerce "1.20" to "1.20.0", merging the two buckets.
       expect(partial).not.toBe(full);
-      expect(await docService.listVersions(library)).toEqual(["1.20.0", "1.20"]);
+      const rows = (await docService.getVersionsByStatus([VersionStatus.QUEUED])).filter((row) => row.library_name === library);
+      expect(rows.map((row) => row.name).sort()).toEqual(["1.20", "1.20.0"]);
     });
   });
 

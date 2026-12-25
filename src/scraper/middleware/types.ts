@@ -18,6 +18,8 @@ export interface MiddlewareContext {
   links: string[];
   /** Errors encountered during processing. */
   errors: Error[];
+  /** Optional rendering diagnostics that do not invalidate usable fetched content. */
+  warnings?: Error[];
   /** Job-specific options influencing processing. */
   readonly options: ScraperOptions;
 

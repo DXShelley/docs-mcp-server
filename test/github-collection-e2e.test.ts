@@ -8,6 +8,7 @@ import { hubPage, llmsTxt, mockSite } from "./mock-site";
 import { server } from "./mock-server";
 import { usePipelineHarness } from "./pipeline-harness";
 import { mockCollectionRunner } from "./github-collection-fixture";
+import type { ScrapeCompletion } from "../src/scraper/failures";
 
 describe("GitHub collection through the shared pipeline", () => {
   const site = mockSite("https://collection.example.com");
@@ -46,6 +47,17 @@ describe("GitHub collection through the shared pipeline", () => {
     expect(await harness.search("succeeds")).not.toHaveLength(0);
     expect(harness.docService.collections.get(job.id)?.publishedAt).not.toBeNull();
     expect(requests).toEqual([]);
+  });
+
+  it("keeps the published root searchable when an ordinary refresh returns 404", async () => {
+    await seed();
+    site.notFound("/docs");
+    const job = await harness.refresh();
+    expect(job.status).toBe(PipelineJobStatus.FAILED);
+    expect(harness.docService.collections.get(job.id)?.state.failure?.code).toBe("NOT_FOUND");
+    expect(job.warning).toContain("Previously published documentation");
+    expect(await harness.contentOf(site.url("/docs"))).toContain("Original durable text");
+    expect(await harness.search("durable")).not.toHaveLength(0);
   });
 
   it("imports the same remote run after its initial workflow title becomes available", async () => {
@@ -142,7 +154,6 @@ describe("GitHub collection through the shared pipeline", () => {
 
   it.each([
     { headers: { Authorization: "source-secret" } },
-    { clean: false },
     { url: "file:///public-guide.md" },
     { url: "http://127.0.0.1/docs" },
     { url: "https://collection.example.com/docs?token=source-secret" },
@@ -152,6 +163,13 @@ describe("GitHub collection through the shared pipeline", () => {
     await harness.pipelineManager.stop();
     const id = await harness.enqueueScrape(options);
     expect(harness.docService.collections.get(id)).toBeUndefined();
+    expect((await harness.pipelineManager.getJob(id))?.status).toBe(PipelineJobStatus.QUEUED);
+  });
+
+  it("stages appends locally without runner dispatch", async () => {
+    await harness.pipelineManager.stop();
+    const id = await harness.enqueueScrape({ clean: false });
+    expect(harness.docService.collections.get(id)?.state).toMatchObject({ localOnly: true });
     expect((await harness.pipelineManager.getJob(id))?.status).toBe(PipelineJobStatus.QUEUED);
   });
 
@@ -212,6 +230,53 @@ describe("GitHub collection through the shared pipeline", () => {
     expect(runner.requests).toHaveLength(1);
     expect(harness.docService.collections.get(retried.id)?.state.artifact?.runId).toBe(101);
     expect(await harness.contentOf(site.url("/docs/guide"))).toContain("remotequartz");
+  });
+
+  it("retries delivery of the original successful run without recollecting the source", async () => {
+    await seed();
+    site.respond("/docs", () => new HttpResponse(null, { status: 403 }));
+    vi.spyOn(BrowserFetcher.prototype, "fetch").mockRejectedValue(
+      new HttpStatusError("Public source denied access", false, 403),
+    );
+    const runner = await mockCollectionRunner();
+    let corrupt = true;
+    server.use(http.get("https://collection.blob.core.windows.net/:file", ({ params }) => {
+      const run = runner.runs.get(Number(String(params.file).replace(".zip", "")));
+      if (!run) return new HttpResponse(null, { status: 404 });
+      const bytes = new Uint8Array(run.zip);
+      if (corrupt) bytes[0] ^= 1;
+      return new HttpResponse(bytes);
+    }));
+    const failed = await harness.scrape({}, { onExisting: "replace" });
+    expect(failed.status).toBe(PipelineJobStatus.FAILED);
+    expect(harness.docService.collections.get(failed.id)?.state.failure?.code).toBe("ARTIFACT_INVALID");
+    expect(await harness.search("durable")).not.toHaveLength(0);
+    const requests = site.requests.length;
+    corrupt = false;
+    const retried = await harness.refresh();
+    expect(retried.status, retried.error?.message).toBe(PipelineJobStatus.COMPLETED);
+    expect(retried.id).not.toBe(failed.id);
+    expect(runner.requests).toHaveLength(1);
+    expect(site.requests).toHaveLength(requests);
+    expect(harness.docService.collections.get(retried.id)?.state.artifact?.runId).toBe(101);
+    expect(await harness.search("remotequartz")).not.toHaveLength(0);
+  });
+
+  it("recollects after a failed source result instead of reusing its delivered artifact", async () => {
+    await seed();
+    site.respond("/docs", () => new HttpResponse(null, { status: 403 }));
+    vi.spyOn(BrowserFetcher.prototype, "fetch").mockRejectedValue(
+      new HttpStatusError("Public source denied access", false, 403),
+    );
+    const behavior: { completion?: ScrapeCompletion } = {
+      completion: { reason: "failed", outcomes: {}, failures: [{ code: "NOT_FOUND", stage: "source", retryable: false, message: "Source missing.", statusCode: 404 }] },
+    };
+    const runner = await mockCollectionRunner(undefined, behavior);
+    expect((await harness.scrape({}, { onExisting: "replace" })).status).toBe(PipelineJobStatus.FAILED);
+    expect(await harness.search("durable")).not.toHaveLength(0);
+    behavior.completion = undefined;
+    expect((await harness.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    expect(runner.requests).toHaveLength(2);
   });
 
   it("does not reuse an artifact after the user changes collection settings", async () => {
