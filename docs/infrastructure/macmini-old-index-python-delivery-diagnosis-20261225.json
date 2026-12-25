@@ -1,0 +1,518 @@
+{
+  "date": "2026-12-25",
+  "verifiedAt": "2026-12-25T01:37:01.978780+00:00",
+  "deployedCodeCommit": "9d740afe2393c50ab7187ee46a6a26df7ec4f426",
+  "diagnosticSourceMatchesDeployment": true,
+  "liveMcpPreservation": {
+    "library": "acceptance-github-auto-openai",
+    "version": "20261225t004906z",
+    "oldUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+    "updateArgs": {
+      "library": "acceptance-github-auto-openai",
+      "version": "20261225T004906Z",
+      "url": "https://docs.python.org/release/3.9.7/library/__acceptance_missing_20261225_rollback.html",
+      "replace": true,
+      "maxPages": 1,
+      "maxDepth": 0
+    },
+    "jobId": "9c416e1a-a15e-4ac1-825b-8ac3fcedb5c9",
+    "status": "failed",
+    "failure": {
+      "code": "NOT_FOUND",
+      "message": "Source entry was not found.",
+      "stage": "source",
+      "retryable": false,
+      "statusCode": 404
+    },
+    "remoteRunIds": [
+      51698633432
+    ],
+    "before": {
+      "pageCount": 1,
+      "chunkCount": 4,
+      "pagesDigest": "88934afa6a204308879090c4fed20e68189ffa31f7a9e870fe59601a0e121082",
+      "bodyDigest": "b23341b5696e90c0aab9b17e082f366c0c7de463ea597f9c504d6402f4c2139f",
+      "embeddingDigest": "f7eb5609831a42bb2d74ca94993110e50521e671035191511acddebb049f7a3b",
+      "embeddedChunks": 4,
+      "sourceUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+      "settingsDigest": "f944e240e1e6566871954de4d065c404dced78c0ac4a6f6bdb6fafc8e3eba08d"
+    },
+    "after": {
+      "pageCount": 1,
+      "chunkCount": 4,
+      "pagesDigest": "88934afa6a204308879090c4fed20e68189ffa31f7a9e870fe59601a0e121082",
+      "bodyDigest": "b23341b5696e90c0aab9b17e082f366c0c7de463ea597f9c504d6402f4c2139f",
+      "embeddingDigest": "f7eb5609831a42bb2d74ca94993110e50521e671035191511acddebb049f7a3b",
+      "embeddedChunks": 4,
+      "sourceUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+      "settingsDigest": "f944e240e1e6566871954de4d065c404dced78c0ac4a6f6bdb6fafc8e3eba08d"
+    },
+    "samples": 39,
+    "allSamplesUnchanged": true,
+    "allSamplesSearchPassed": true,
+    "allSamplesReadPassed": true,
+    "defaultVersionSearchPassed": true,
+    "defaultVersionReadPassed": true
+  },
+  "pythonLiveRetry": {
+    "status": "completed",
+    "completion": {
+      "reason": "max-pages",
+      "outcomes": {
+        "stored": 1
+      },
+      "failures": [],
+      "rejections": []
+    },
+    "remoteAttempts": 0
+  },
+  "pythonLiveRenderProbe": {
+    "source": "https://docs.python.org/release/3.9.7/library/base64.html",
+    "fetchMs": 6143,
+    "htmlBytes": 39373,
+    "browserTimeoutMs": 30000,
+    "events": [
+      {
+        "event": "requestfailed",
+        "url": "https://docs.python.org/release/3.9.7/_static/py.svg",
+        "error": "net::ERR_FAILED",
+        "at": 6662
+      },
+      {
+        "event": "requestfailed",
+        "url": "https://docs.python.org/release/3.9.7/_static/py.svg",
+        "error": "net::ERR_FAILED",
+        "at": 21545
+      },
+      {
+        "event": "domcontentloaded",
+        "at": 21545
+      },
+      {
+        "event": "load",
+        "at": 21547
+      }
+    ],
+    "pendingAtTimeout": [],
+    "bodyCharsAtTimeout": null,
+    "renderErrors": [],
+    "totalMs": 24374
+  },
+  "controlledLoadPolicyProbe": [
+    {
+      "policy": "load",
+      "elapsedMs": 742,
+      "domReady": true,
+      "assetRequested": true,
+      "bodyCharsAtFailure": 36,
+      "errors": [
+        {
+          "name": "TimeoutError",
+          "message": "page.goto: Timeout 500ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:65460/docs?case=load\", waiting until \"load\"\u001b[22m\n"
+        }
+      ],
+      "contentHasText": true
+    },
+    {
+      "policy": "domcontentloaded",
+      "elapsedMs": 538,
+      "domReady": true,
+      "assetRequested": true,
+      "bodyCharsAtFailure": 0,
+      "errors": [],
+      "contentHasText": true
+    }
+  ],
+  "isolatedFaultInjection": {
+    "command": [
+      "fnm",
+      "exec",
+      "--using",
+      "22.23.2",
+      "npx",
+      "vitest",
+      "run",
+      "--config",
+      "/var/folders/v4/tghlx1zj31121ls7_3d5h28m0000gn/T/docs-old-index-and-python-diagnosis-wo5gd_0f/final-diagnostics.config.ts",
+      "--reporter=verbose",
+      "--silent=false"
+    ],
+    "exitCode": 1,
+    "records": [
+      {
+        "marker": "[DEBUG-render-red]",
+        "status": "failed",
+        "failure": {
+          "code": "PARSE",
+          "stage": "source",
+          "retryable": false,
+          "message": "A page could not be completely parsed; collection is incomplete."
+        },
+        "completion": {
+          "reason": "failed",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": [
+            {
+              "code": "PARSE",
+              "stage": "source",
+              "retryable": false,
+              "message": "A page could not be completely parsed; collection is incomplete."
+            }
+          ],
+          "rejections": []
+        },
+        "attempts": 0
+      },
+      {
+        "marker": "[DEBUG-render-classification]",
+        "variant": "auto-original",
+        "captured": [
+          {
+            "name": "TimeoutError",
+            "timeout": true
+          }
+        ],
+        "status": "failed",
+        "failure": {
+          "code": "PARSE",
+          "stage": "source",
+          "retryable": false,
+          "message": "A page could not be completely parsed; collection is incomplete."
+        },
+        "completion": {
+          "reason": "failed",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": [
+            {
+              "code": "PARSE",
+              "stage": "source",
+              "retryable": false,
+              "message": "A page could not be completely parsed; collection is incomplete."
+            }
+          ],
+          "rejections": []
+        },
+        "attempts": 0
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "original",
+        "mode": "silent-truncation",
+        "duringStatus": "failed",
+        "phase": "downloading",
+        "failure": {
+          "code": "ARTIFACT_INVALID",
+          "stage": "delivery",
+          "retryable": false,
+          "message": "Artifact ZIP byte count or digest does not match GitHub metadata."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "manual-refresh",
+        "mode": "silent-truncation",
+        "duringStatus": "failed",
+        "phase": "downloading",
+        "failure": {
+          "code": "ARTIFACT_INVALID",
+          "stage": "delivery",
+          "retryable": false,
+          "message": "Artifact ZIP byte count or digest does not match GitHub metadata."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "original",
+        "mode": "silent-truncation",
+        "afterStatus": "failed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "api-503",
+        "duringStatus": "running",
+        "phase": "downloading",
+        "failure": {
+          "code": "REMOTE_EXECUTION",
+          "stage": "github",
+          "retryable": true,
+          "statusCode": 503,
+          "message": "GitHub API request failed. Resume the existing collection after connectivity recovers."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 3
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "api-503",
+        "afterStatus": "completed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 4
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "manual-refresh",
+        "mode": "silent-truncation",
+        "afterStatus": "completed",
+        "originalJob": "0f0e4227-a303-40fe-81d3-0b105842a39f",
+        "retryJob": "6dacdd97-4668-49c2-96d8-3bded6bf4ef0",
+        "runIds": [
+          101,
+          102
+        ],
+        "dispatches": 2,
+        "signedRequests": 2
+      },
+      {
+        "marker": "[DEBUG-refresh-status]",
+        "status": 404,
+        "jobStatus": "completed",
+        "completion": {
+          "reason": "queue-exhausted",
+          "outcomes": {
+            "absent": 1
+          },
+          "failures": [],
+          "rejections": []
+        },
+        "oldTextRetained": false,
+        "storedUrls": [],
+        "oldSearchable": false
+      },
+      {
+        "marker": "[DEBUG-render-classification]",
+        "variant": "fetch-only",
+        "captured": [],
+        "status": "completed",
+        "completion": {
+          "reason": "max-pages",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": [],
+          "rejections": []
+        },
+        "attempts": 0
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "flag-only",
+        "mode": "silent-truncation",
+        "duringStatus": "failed",
+        "phase": "downloading",
+        "failure": {
+          "code": "ARTIFACT_INVALID",
+          "stage": "delivery",
+          "retryable": true,
+          "message": "Artifact ZIP byte count or digest does not match GitHub metadata."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "flag-only",
+        "mode": "silent-truncation",
+        "afterStatus": "failed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "stream-reset",
+        "duringStatus": "running",
+        "phase": "downloading",
+        "failure": {
+          "code": "REMOTE_EXECUTION",
+          "stage": "delivery",
+          "retryable": true,
+          "message": "Artifact download was interrupted. Resume the same artifact to obtain a fresh signed URL."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 3
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "transient-class",
+        "mode": "silent-truncation",
+        "duringStatus": "running",
+        "phase": "downloading",
+        "failure": {
+          "code": "ARTIFACT_INVALID",
+          "stage": "delivery",
+          "retryable": true,
+          "message": "Artifact ZIP byte count or digest does not match GitHub metadata."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "stream-reset",
+        "afterStatus": "completed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 4
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "variant": "transient-class",
+        "mode": "silent-truncation",
+        "afterStatus": "completed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 2
+      },
+      {
+        "marker": "[DEBUG-render-classification]",
+        "variant": "auto-render-warning-only",
+        "captured": [
+          {
+            "name": "TimeoutError",
+            "timeout": true
+          }
+        ],
+        "status": "completed",
+        "completion": {
+          "reason": "max-pages",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": [],
+          "rejections": []
+        },
+        "attempts": 0
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "idle-timeout",
+        "duringStatus": "running",
+        "phase": "downloading",
+        "failure": {
+          "code": "REMOTE_EXECUTION",
+          "stage": "delivery",
+          "retryable": true,
+          "message": "Artifact download was interrupted. Resume the same artifact to obtain a fresh signed URL."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 3
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "idle-timeout",
+        "afterStatus": "completed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 4
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "silent-truncation",
+        "duringStatus": "failed",
+        "phase": "downloading",
+        "failure": {
+          "code": "ARTIFACT_INVALID",
+          "stage": "delivery",
+          "retryable": false,
+          "message": "Artifact ZIP byte count or digest does not match GitHub metadata."
+        },
+        "oldReadable": true,
+        "oldSearchable": true,
+        "partialNewHidden": true,
+        "dispatches": 1,
+        "faults": 1
+      },
+      {
+        "marker": "[DEBUG-delivery]",
+        "mode": "silent-truncation",
+        "afterStatus": "failed",
+        "runIds": [
+          101
+        ],
+        "dispatches": 1,
+        "signedRequests": 1
+      },
+      {
+        "marker": "[DEBUG-refresh-status]",
+        "status": 429,
+        "jobStatus": "failed",
+        "completion": {
+          "reason": "failed",
+          "outcomes": {},
+          "failures": [
+            {
+              "code": "RATE_LIMITED",
+              "message": "Source rate limited collection; retry later.",
+              "stage": "source",
+              "retryable": false,
+              "statusCode": 429
+            }
+          ]
+        },
+        "failure": {
+          "code": "RATE_LIMITED",
+          "message": "Source rate limited collection; retry later.",
+          "stage": "source",
+          "retryable": false,
+          "statusCode": 429
+        },
+        "oldTextRetained": true,
+        "storedUrls": [
+          "https://same-source-refresh.example.com/docs"
+        ],
+        "oldSearchable": true
+      }
+    ]
+  },
+  "scope": {
+    "mcp": "real deployed service, independent existing acceptance library only",
+    "faultInjection": "isolated pipeline, real SQLite/ZIP reader/download client; synthetic source and GitHub API with shortened retry waits",
+    "businessCodeChanged": false,
+    "historicalNetworkRootCause": "The specific slow resource for the earlier 30-second Python timeout is not proven by a historical trace. Silent truncation is a demonstrated recovery gap, not a claim that all historical network errors share that cause."
+  }
+}
