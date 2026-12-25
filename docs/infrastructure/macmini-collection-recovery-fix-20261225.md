@@ -20,7 +20,23 @@
 
 - `npm run lint`、`npm run typecheck`、`npm run build` 通过。
 - `npm test -- --exclude src/pipeline/PipelineClient.test.ts`：200 个文件、2060 项通过；3 skip、3 todo。
-- `PipelineClient` 的单元用例另行运行；worker 集成组的 4 项 30 秒超时在既有基线已存在。本轮全量运行仍复现这些超时，因此不声称整个 `npm test` 全绿。
+- `PipelineClient` 的 14 项单元用例另行通过；worker 集成组的 4 项 30 秒超时在既有基线已存在。本轮全量运行仍复现这些超时，因此不声称整个 `npm test` 全绿。
 - 新故障回归覆盖 API 503、流重置、空闲超时、短 EOF、耗尽预算、原 run 人工恢复、缺失本地 ZIP、无 GitHub 配置、认证来源和追加任务恢复。原失败复现转绿；完整摘要不符仍不重试。
 
-真机部署与 MCP 验收结果在后续验收记录中补充；本节自动测试不等同于生产验收。
+## 真机部署与 MCP 验收
+
+2026-12-25 以代码提交 `5ab71053d253` 构建并部署至 `/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-recovery-5ab71053d253`。数据库使用 SQLite backup API 备份；启动配置先复制到带时间戳的私有临时目录。launchd 重启后健康检查通过，进程工作目录与新 release 一致。
+
+`macmini` 能解析，但服务的 `6280` 仅监听 `127.0.0.1`，不是局域网端口；验收通过同机回环 MCP 完成，没有改写服务访问域名或监听地址。公网/跨机认证未在本轮复测。
+
+| 检查 | 结果 |
+| --- | --- |
+| Python 新采集 | 任务 `208e566d-c2c7-48f7-a066-57273c8020f5`：本机来源请求 `TIMEOUT` 后自动触发 GitHub run `51713856354`；完成下载、导入与发布，1 页、4 分块、4 向量；搜索、阅读和默认版本查询通过 |
+| 更新失败保留旧版 | 任务 `8ce4479c-f791-4123-b079-8116452942fc` 更新到不存在的 Python 页面，以 `NOT_FOUND`/404 失败，不触发 runner；16 个采样中旧页面、正文/向量及配置摘要完全一致，指定版本和默认版本查询、阅读持续通过，任务提示旧文档仍可用 |
+| OpenAI 自动回退 | 任务 `5b66b928-60d2-4b65-8bd0-b0e4492fb7eb`：本机来源拒绝访问后自动触发 GitHub run `51714186306`；完成产物下载校验、本机导入与发布，1 页、6 分块、6 向量；指定版本和默认版本搜索及阅读通过 |
+
+OpenAI 请求来源为 `https://platform.openai.com/docs/guides/text`，实际页面重定向至 `https://developers.openai.com/api/docs/guides/text`。验收脚本最初使用旧地址读取，被正确提示页面不存在；改用实际存储 URL 后通过。版本来源设置仍保留原请求 URL，验收没有重新采集来规避该断言。
+
+Python 本轮真实失败属于来源请求超时，未复现历史的渲染 `PARSE`；可选渲染超时降级通过受控回归和真实 Chromium 策略测试验证。真实 GitHub 交付成功；503、断流、短 EOF、空闲超时等网络恢复由隔离故障注入覆盖，生产服务不注入断网，也不据此推定全部历史网络错误已归因。
+
+两个独立验收库保留：`acceptance-recovery-python@20261225t030159z`、`acceptance-recovery-openai@20261225t030159z`。验收后无活动 collection jobs。机器可读的任务、run、摘要和查询证据见 [JSON](macmini-collection-recovery-fix-20261225.json)。
