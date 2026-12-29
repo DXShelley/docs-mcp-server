@@ -71,8 +71,6 @@ describe("MCP stdio server E2E", () => {
 
   beforeAll(() => {
     suiteDir = mkdtempSync(path.join(tmpdir(), "mcp-stdio-e2e-"));
-    suite.storePath = suiteDir;
-    suite.configPath = writeTestConfig(suiteDir);
   });
 
   afterAll(() => {
@@ -80,6 +78,9 @@ describe("MCP stdio server E2E", () => {
   });
 
   beforeEach(() => {
+    // A transport shutdown can kill its worker before the persisted lease expires.
+    suite.storePath = mkdtempSync(path.join(suiteDir, "store-"));
+    suite.configPath = writeTestConfig(suite.storePath);
     // Reset state before each test
     client = null;
     transport = null;

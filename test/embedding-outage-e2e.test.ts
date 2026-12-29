@@ -1,10 +1,8 @@
 /**
  * End-to-end tests for indexing while the embedding service fails.
  *
- * A page whose chunks cannot be embedded stores nothing, and when the provider
- * is down or its key revoked, no other page can be stored either. A job that
- * carries on past that ends with the pages missing yet reports success, so the
- * job fails at the first such page instead.
+ * Collection finishes before indexing; an embedding failure leaves the candidate
+ * unpublished and keeps the previous batch available.
  *
  * These tests run real scrapes against a mock site while `server.use(...)`
  * makes the OpenAI embeddings endpoint fail, and assert on the job status and
@@ -71,7 +69,7 @@ describe("Embedding service outage E2E", () => {
     expect(await h.contentOf(site.url("/alpha"))).toContain("Alpha");
   });
 
-  it("stops the scrape at the first page that cannot be embedded", async () => {
+  it("leaves the fully collected candidate unpublished when embedding fails", async () => {
     let serviceDown = false;
     // Returning nothing passes the request on to the working default handler.
     server.use(
@@ -91,7 +89,8 @@ describe("Embedding service outage E2E", () => {
     const job = await h.scrape();
 
     expect(job.status).toBe(PipelineJobStatus.FAILED);
-    expect(job.error?.message).toContain(`Failed to generate embeddings for ${site.url("/beta")}`);
-    expect(site.wasRequested("/gamma")).toBe(false);
+    expect(job.failure?.code).toBe("EMBEDDING");
+    expect(site.wasRequested("/gamma")).toBe(true);
+    expect(await h.storedUrls()).toEqual([]);
   });
 });

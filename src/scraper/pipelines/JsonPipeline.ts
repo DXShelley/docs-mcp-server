@@ -52,6 +52,7 @@ export class JsonPipeline extends BasePipeline {
     // For invalid JSON, return as-is for fallback text processing
     if (!isValidJson) {
       // Still split invalid JSON content for consistency
+      options.onActivity?.("Splitting content", rawContent.source);
       const fallbackChunks = await this.splitter.splitText(contentString);
       return {
         textContent: contentString,
@@ -85,6 +86,7 @@ export class JsonPipeline extends BasePipeline {
     await this.executeMiddlewareStack(this.middleware, context);
 
     // Split the content using JsonContentSplitter
+    options.onActivity?.("Splitting content", rawContent.source);
     const chunks = await this.splitter.splitText(context.content);
 
     return {

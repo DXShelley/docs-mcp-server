@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import type { CollectionArtifact } from "../../store/CollectionStore";
 import type { getGitHubCollectionConfig } from "../../utils/config";
+import type { JobActivityEvent } from "../types";
 import { validateCollectionArtifact } from "./artifact";
 import {
   COLLECTION_LIMITS,
@@ -93,6 +94,53 @@ export interface RemoteCollectionRun {
   createdAt: number;
   startedAt: number | null;
   updatedAt: number;
+}
+
+/** Safe step observations; these never authorize execution, cancellation or publication. */
+export interface RemoteStepObservation {
+  observedAt: number;
+  steps: Array<NonNullable<JobActivityEvent["remoteStep"]> & { action: string }>;
+  error?: boolean;
+}
+
+const stepSchema = z.object({
+  name: z.string(),
+  number: id,
+  status: z.enum(["queued", "in_progress", "completed"]),
+  conclusion: z
+    .enum([
+      "success",
+      "failure",
+      "skipped",
+      "cancelled",
+      "timed_out",
+      "action_required",
+      "neutral",
+      "stale",
+      "startup_failure",
+    ])
+    .nullable(),
+  started_at: timestamp.nullable().optional(),
+  completed_at: timestamp.nullable().optional(),
+});
+
+function stepAction(name: string, number: number): string {
+  const known: Array<[RegExp, string]> = [
+    [/^(Set up job|Prepare runner)$/, "Preparing runner"],
+    [/^(Check out source|Run actions\/checkout@.+)$/, "Checking out source"],
+    [/^(Set up Node.js|Run actions\/setup-node@.+)$/, "Setting up Node.js"],
+    [/^(Install dependencies|Run npm ci)$/, "Installing dependencies"],
+    [/^(Build application|Run npm run build)$/, "Building application"],
+    [
+      /^(Prepare browser|Run npx --no-install playwright install .+)$/,
+      "Preparing browser",
+    ],
+    [/^Write request data$/, "Writing collection request"],
+    [/^Collect on GitHub runner$/, "Fetching, parsing and splitting on GitHub runner"],
+    [/^Upload collection result$/, "Uploading collection artifact"],
+    [/^Complete job$/, "Completing runner job"],
+  ];
+  return known.find(([pattern]) => pattern.test(name))?.[1] ?? `Workflow step ${number}`;
 }
 
 /** Retry scheduling metadata stays separate from the safe failure shown to users. */
@@ -852,6 +900,45 @@ export class GitHubCollectionClient {
     return job?.started_at ? Date.parse(job.started_at) : null;
   }
 
+  private async observeSteps(
+    run: RemoteCollectionRun,
+    signal: AbortSignal,
+  ): Promise<RemoteStepObservation> {
+    try {
+      const observationSignal = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);
+      const result = z
+        .object({
+          jobs: z.array(
+            z.object({ name: z.string(), steps: z.array(stepSchema).optional() }),
+          ),
+        })
+        .parse(
+          await this.json(
+            await this.request(
+              `actions/runs/${run.runId}/attempts/${run.runAttempt}/jobs?per_page=100`,
+              observationSignal,
+            ),
+          ),
+        );
+      const job = result.jobs.find((job) => job.name === "collect");
+      if (!job?.steps) return { observedAt: Date.now(), steps: [], error: true };
+      return {
+        observedAt: Date.now(),
+        steps: job.steps.map((step) => ({
+          action: stepAction(step.name, step.number),
+          number: step.number,
+          status: step.status,
+          conclusion: step.conclusion,
+          startedAt: step.started_at ? Date.parse(step.started_at) : null,
+          completedAt: step.completed_at ? Date.parse(step.completed_at) : null,
+        })),
+      };
+    } catch {
+      signal.throwIfAborted();
+      return { observedAt: Date.now(), steps: [], error: true };
+    }
+  }
+
   /**
    * Polls the same run, enforcing sixty minutes from the actual collection job start, excluding queue time.
    * @param request Original attempt.
@@ -859,6 +946,7 @@ export class GitHubCollectionClient {
    * @param signal Execution shutdown or cancellation.
    * @param onProgress Persists or reports each observed state before waiting again.
    * @param runAttempt Bound original attempt, including during recovery.
+   * @param onObservation Optional step observation; failures leave execution decisions unchanged.
    * @returns The terminal run, including a locally enforced timed_out conclusion.
    */
   async waitForRun(
@@ -867,6 +955,7 @@ export class GitHubCollectionClient {
     signal: AbortSignal,
     onProgress?: (run: RemoteCollectionRun) => Promise<void> | void,
     runAttempt = 1,
+    onObservation?: (observation: RemoteStepObservation) => Promise<void> | void,
   ): Promise<RemoteCollectionRun> {
     let startedAt: number | null = null;
     while (true) {
@@ -875,6 +964,7 @@ export class GitHubCollectionClient {
         startedAt = await this.runnerStartedAt(run, signal);
       run.startedAt = startedAt;
       await onProgress?.(run);
+      if (onObservation) await onObservation(await this.observeSteps(run, signal));
       if (run.status === "completed") return run;
       if (startedAt !== null && Date.now() - startedAt >= 60 * 60_000) {
         await this.cancelRun(runId, signal);

@@ -53,6 +53,18 @@ describe("source failure classification", () => {
       ]),
     ).toBe(false);
   });
+  it.each([429, 500, 502, 503, 504])(
+    "retries temporary HTTP %s without enabling GitHub fallback",
+    (status) => {
+      const failure = classifySourceFailure(
+        new HttpStatusError("secret response", true, status),
+      );
+      expect(failure.retryable).toBe(true);
+      expect(failure.statusCode).toBe(status);
+      expect(allowsGitHubFallback([failure])).toBe(false);
+      expect(failure.message).not.toContain("secret");
+    },
+  );
   it("recognizes a password form but not documentation mentioning login", () => {
     expect(
       isAuthenticationPage('<form action="/login"><input type="password"></form>'),

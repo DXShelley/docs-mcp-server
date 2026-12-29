@@ -20,6 +20,72 @@ const job: Job = {
 };
 
 describe("collection job cards", () => {
+  it("shows queued work without a collection action or an invented percentage", () => {
+    const html = renderToStaticMarkup(
+      <JobCard
+        job={{ ...job, status: PipelineJobStatus.QUEUED, phase: "local_collecting" }}
+        now={1000}
+      />,
+    );
+    expect(html).toContain("queued");
+    expect(html).not.toContain("Collecting locally");
+    expect(html).not.toContain('class="pct"');
+  });
+
+  it.each([false, true])(
+    "only warns about stalled local work outside known waits: waiting=%s",
+    (waiting) => {
+      const html = renderToStaticMarkup(
+        <JobCard
+          job={{
+            ...job,
+            activity: {
+              segment: 1,
+              segmentStartedAt: 0,
+              action: "Fetching source",
+              actor: "server",
+              phaseStartedAt: 0,
+              actionStartedAt: 0,
+              lastProgressAt: 0,
+              observedAt: 0,
+              waiting,
+              counts: { pages: 2 },
+            },
+          }}
+          now={300_000}
+        />,
+      );
+      expect(html.includes("No visible business progress")).toBe(!waiting);
+    },
+  );
+
+  it("keeps a remote action visible when step observation is unavailable", () => {
+    const html = renderToStaticMarkup(
+      <JobCard
+        job={{
+          ...job,
+          activity: {
+            segment: 1,
+            segmentStartedAt: 0,
+            action: "Installing dependencies",
+            actor: "github",
+            phaseStartedAt: 0,
+            actionStartedAt: 0,
+            lastProgressAt: 0,
+            observedAt: 0,
+            remoteObservedAt: 1000,
+            observationError: true,
+            counts: { pages: 0 },
+          },
+        }}
+        now={300_000}
+      />,
+    );
+    expect(html).toContain("Installing dependencies");
+    expect(html).toContain("step observation unavailable");
+    expect(html).not.toContain("No visible business progress");
+  });
+
   it.each(["waiting_github", "github_collecting", "downloading"] as const)(
     "shows %s without inventing remote percentages",
     (phase) => {

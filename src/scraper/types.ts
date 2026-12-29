@@ -97,6 +97,8 @@ export interface ScraperStrategy {
  * runtime configuration.
  */
 export interface ScraperOptions {
+  /** Execution-only observation callback; never stored or sent to runners. */
+  onActivity?: (action: string, source: string, waiting?: boolean) => void;
   url: string;
   library: string;
   version: string;
@@ -176,7 +178,7 @@ export interface ScraperOptions {
 }
 
 /** Options that only steer a single run, never stored or resubmitted. */
-type RunOnlyScraperOption = "signal" | "initialQueue" | "isRefresh";
+type RunOnlyScraperOption = "signal" | "initialQueue" | "isRefresh" | "onActivity";
 
 /**
  * Drops the options that only steer a single run (its cancellation signal and
@@ -190,6 +192,7 @@ export function withoutRunOnlyOptions<T extends Partial<ScraperOptions>>(
     signal: _signal,
     initialQueue: _initialQueue,
     isRefresh: _isRefresh,
+    onActivity: _onActivity,
     ...reproducible
   } = options;
   return reproducible;

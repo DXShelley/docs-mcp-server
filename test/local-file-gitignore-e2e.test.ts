@@ -137,7 +137,7 @@ describe("Local .gitignore filtering E2E", () => {
 
       // Git lists the link and never descends; the crawler descends and
       // indexes nothing, so only the read tells the two apart.
-      expect(readdirSpy).toHaveBeenCalledWith(linkPath);
+      expect(readdirSpy.mock.calls.some(([target]) => path.resolve(String(target)) === linkPath)).toBe(true);
       expect(await h.storedUrls()).toEqual([]);
     } finally {
       readdirSpy.mockRestore();
@@ -174,7 +174,10 @@ describe("Local .gitignore filtering E2E", () => {
       expect(await h.storedUrls()).toEqual([fileUrl("keep.md"), fileUrl("secret.md")]);
 
       await write(".gitignore", "secret.md\n");
-      await h.refresh();
+      const candidate = await h.refresh();
+      expect(candidate.failure?.code).toBe("SHRINKAGE");
+      expect(await h.storedUrls()).toEqual([fileUrl("keep.md"), fileUrl("secret.md")]);
+      await h.approve(candidate);
 
       expect(await h.storedUrls()).toEqual([fileUrl("keep.md")]);
     });
@@ -188,10 +191,11 @@ describe("Local .gitignore filtering E2E", () => {
       await write(".gitignore", "linked\n");
       const statSpy = vi.spyOn(fs, "stat");
       try {
-        await h.refresh();
+        const candidate = await h.refresh();
 
         expect(statSpy).not.toHaveBeenCalledWith(linkPath);
-        expect(await h.storedUrls()).toEqual([]);
+        expect(candidate.failure?.code).toBe("EMPTY_COLLECTION");
+        expect(await h.storedUrls()).toEqual([fileUrl("linked", "secret.md")]);
       } finally {
         statSpy.mockRestore();
       }
@@ -228,7 +232,9 @@ describe("Local .gitignore filtering E2E", () => {
       expect(await h.storedUrls()).toContain(fileUrl("archive.zip", "html.html"));
 
       await write(".gitignore", "archive.zip\n");
-      await h.refresh();
+      const candidate = await h.refresh();
+      expect(candidate.failure?.code).toBe("SHRINKAGE");
+      await h.approve(candidate);
 
       expect(await h.storedUrls()).toEqual([fileUrl("keep.md")]);
     });

@@ -90,6 +90,87 @@ describe("GitHub collection dispatch and reconciliation", () => {
     server.resetHandlers();
   });
 
+  it("observes terminal steps with real timing and sanitizes unrecognized step names", async () => {
+    const at = new Date().toISOString();
+    server.use(
+      http.get(`${api}/actions/runs/123`, () =>
+        HttpResponse.json({ ...run(), status: "completed", conclusion: "success" }),
+      ),
+      http.get(`${api}/actions/runs/123/attempts/1/jobs`, () =>
+        HttpResponse.json({
+          jobs: [
+            {
+              name: "collect",
+              steps: [
+                {
+                  number: 1,
+                  name: "Install dependencies",
+                  status: "completed",
+                  conclusion: "success",
+                  started_at: at,
+                  completed_at: at,
+                },
+                {
+                  number: 2,
+                  name: "secret=https://user:password@example.com/?token=secret",
+                  status: "completed",
+                  conclusion: "skipped",
+                  started_at: null,
+                  completed_at: null,
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    const observe = vi.fn();
+    expect(
+      await client.waitForRun(request, 123, signal, undefined, 1, observe),
+    ).toMatchObject({ conclusion: "success" });
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        steps: [
+          {
+            number: 1,
+            action: "Installing dependencies",
+            status: "completed",
+            conclusion: "success",
+            startedAt: Date.parse(at),
+            completedAt: Date.parse(at),
+          },
+          {
+            number: 2,
+            action: "Workflow step 2",
+            status: "completed",
+            conclusion: "skipped",
+            startedAt: null,
+            completedAt: null,
+          },
+        ],
+      }),
+    );
+    expect(JSON.stringify(observe.mock.calls)).not.toMatch(/password|token|secret/);
+  });
+
+  it("keeps the verified run result when display step observations are malformed", async () => {
+    server.use(
+      http.get(`${api}/actions/runs/123`, () =>
+        HttpResponse.json({ ...run(), status: "completed", conclusion: "failure" }),
+      ),
+      http.get(`${api}/actions/runs/123/attempts/1/jobs`, () =>
+        HttpResponse.json({ invalid: "private response" }),
+      ),
+    );
+    const observe = vi.fn();
+    expect(
+      await client.waitForRun(request, 123, signal, undefined, 1, observe),
+    ).toMatchObject({ conclusion: "failure" });
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ error: true, steps: [] }),
+    );
+  });
+
   it("uses the explicit dispatch run ID and passes request data without source credentials", async () => {
     let body: unknown;
     let authorization: string | null = null;

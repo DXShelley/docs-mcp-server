@@ -186,6 +186,25 @@ function createToolInputSchemas(config: AppConfig) {
         ),
     }),
     refreshVersion: z.object({
+      mode: z
+        .enum(["manual", "tracking", "fixed"])
+        .optional()
+        .describe("Set an explicit refresh policy instead of starting a refresh."),
+      resume: z
+        .boolean()
+        .optional()
+        .describe("Explicitly clear an automatic-refresh pause."),
+      approveJobId: z
+        .string()
+        .optional()
+        .describe("Approve one failed SHRINKAGE candidate shown by get_job_info."),
+      fingerprint: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
+        .describe(
+          "Exact candidate fingerprint; approval never bypasses empty, expired or incomplete candidates.",
+        ),
       library: z.string().trim().describe("Library name."),
       version: z
         .string()
@@ -280,6 +299,13 @@ function createToolInputSchemas(config: AppConfig) {
     }),
     getJobInfo: z.object({
       jobId: z.string().uuid().describe("Job ID to query."),
+      after: z
+        .number()
+        .int()
+        .nonnegative()
+        .safe()
+        .optional()
+        .describe("Read timeline events after this sequence; at most 100 per response."),
     }),
     cancelJob: z.object({
       jobId: z.string().uuid().describe("Job ID to cancel."),
@@ -445,7 +471,7 @@ function createMcpServerInstance(
       "refresh_version",
       {
         description:
-          "Re-scrape a previously indexed library version, updating only changed pages.",
+          "Refresh or configure an indexed library version. Without policy or approval arguments, queue a background refresh; failures keep published content available. Set mode to manual, fixed, or tracking to save its refresh policy; resume clears an automatic-update pause. Use approveJobId and the fingerprint from get_job_info only after the user explicitly approves that exact SHRINKAGE candidate. Approval does not bypass completeness or index checks.",
         inputSchema: schemas.refreshVersion,
         annotations: {
           title: "Refresh Library Version",
@@ -453,7 +479,7 @@ function createMcpServerInstance(
           openWorldHint: true, // requires internet access
         },
       },
-      async ({ library, version }) => {
+      async ({ library, version, mode, resume, approveJobId, fingerprint }) => {
         // Track MCP tool usage
         telemetry.track(TelemetryEvent.TOOL_USED, {
           tool: "refresh_version",
@@ -467,8 +493,16 @@ function createMcpServerInstance(
           const result = await tools.refresh.execute({
             library,
             version,
+            mode,
+            resume,
+            approveJobId,
+            fingerprint,
             waitForCompletion: false, // Don't wait for completion
           });
+          if ("freshness" in result)
+            return createResponse(JSON.stringify(result.freshness, null, 2), {
+              freshness: result.freshness,
+            });
 
           // Check the type of result
           if ("jobId" in result) {
@@ -535,9 +569,13 @@ ${r.content}\n`,
         if (formattedResults.length === 0) {
           return createResponse(
             `No results found for '${query}' in ${library}. Try to use a different or more general query.`,
+            result.metadata,
           );
         }
-        return createResponse(formattedResults.join(""));
+        return createResponse(
+          `${result.metadata?.batchId ? `Publication: ${result.metadata.batchId} (${result.metadata.searchMode})\n` : ""}${formattedResults.join("")}`,
+          result.metadata,
+        );
       } catch (error) {
         return createError(error);
       }
@@ -578,6 +616,7 @@ ${r.content}\n`,
         if (result.startChunk >= result.totalChunks && result.totalChunks > 0) {
           return createResponse(
             `startChunk ${result.startChunk} is past the end of ${result.url}, which has ${result.totalChunks} chunks.`,
+            { batchId: result.batchId, freshness: result.freshness },
           );
         }
 
@@ -588,7 +627,10 @@ ${r.content}\n`,
               `To continue, call read_page again with startChunk: ${result.nextChunk}.`
             : "";
 
-        return createResponse(`> Source: ${result.url}\n\n${result.content}${notice}`);
+        return createResponse(
+          `> Source: ${result.url}\n${result.batchId ? `> Publication: ${result.batchId}\n` : ""}\n${result.content}${notice}`,
+          { batchId: result.batchId, freshness: result.freshness },
+        );
       } catch (error) {
         return createError(error);
       }
@@ -630,6 +672,7 @@ ${r.content}\n`,
         if (result.pages.length === 0) {
           return createResponse(
             `No pages found for '${library}'${result.version ? `@${result.version}` : ""}${contains ? ` with URLs containing '${contains}'` : ""}.`,
+            { batchId: result.batchId, freshness: result.freshness },
           );
         }
 
@@ -644,7 +687,10 @@ ${r.content}\n`,
           responseText += `\n\nUse offset: ${result.offset + result.pages.length} to see the next batch of pages.`;
         }
 
-        return createResponse(responseText);
+        return createResponse(responseText, {
+          batchId: result.batchId,
+          freshness: result.freshness,
+        });
       } catch (error) {
         return createError(error);
       }
@@ -752,14 +798,18 @@ ${r.content}\n`,
           const formattedJobs = result.jobs
             .map(
               (job: JobInfo) =>
-                `- ID: ${job.id}\n  Status: ${job.status}\n  Library: ${job.library}\n  Version: ${job.version}\n  Created: ${job.createdAt}${job.startedAt ? `\n  Started: ${job.startedAt}` : ""}${job.finishedAt ? `\n  Finished: ${job.finishedAt}` : ""}${job.error ? `\n  Error: ${job.error}` : ""}${job.warning ? `\n  Warning: ${job.warning}` : ""}`,
+                `- ID: ${job.id}\n  Status: ${job.status}\n  Library: ${job.library}\n  Version: ${job.version}\n  Created: ${job.createdAt}${job.startedAt ? `\n  Started: ${job.startedAt}` : ""}${job.finishedAt ? `\n  Finished: ${job.finishedAt}` : ""}${job.error ? `\n  Error: ${job.error}` : ""}${job.warning ? `\n  Warning: ${job.warning}` : ""}\n  Activity: ${JSON.stringify(job.activity ?? "Not recorded")}`,
             )
             .join("\n\n");
-          return createResponse(
-            result.jobs.length > 0
-              ? `Current Jobs:\n\n${formattedJobs}`
-              : "No jobs found.",
-          );
+          return {
+            ...createResponse(
+              result.jobs.length > 0
+                ? `Current Jobs:\n\n${formattedJobs}`
+                : "No jobs found.",
+              { jobs: result.jobs },
+            ),
+            structuredContent: { jobs: result.jobs },
+          };
         } catch (error) {
           return createError(error);
         }
@@ -779,7 +829,7 @@ ${r.content}\n`,
           destructiveHint: false,
         },
       },
-      async ({ jobId }) => {
+      async ({ jobId, after }) => {
         // Track MCP tool usage
         telemetry.track(TelemetryEvent.TOOL_USED, {
           tool: "get_job_info",
@@ -788,11 +838,23 @@ ${r.content}\n`,
         });
 
         try {
-          const result = await tools.getJobInfo.execute({ jobId });
+          const result = await tools.getJobInfo.execute({ jobId, after });
           // Tool now guarantees result.job is always present on success
           const job = result.job;
           const formattedJob = `- ID: ${job.id}\n  Status: ${job.status}\n  Library: ${job.library}@${job.version}\n  Created: ${job.createdAt}${job.startedAt ? `\n  Started: ${job.startedAt}` : ""}${job.finishedAt ? `\n  Finished: ${job.finishedAt}` : ""}${job.error ? `\n  Error: ${job.error}` : ""}${job.warning ? `\n  Warning: ${job.warning}` : ""}`;
-          return createResponse(`Job Info:\n\n${formattedJob}`);
+          return {
+            ...createResponse(
+              `Job Info:\n\n${formattedJob}\n  Activity: ${JSON.stringify(job.activity ?? "Not recorded")}\n  Timeline: ${JSON.stringify(result.history)}${job.quality ? `\n  Candidate: ${JSON.stringify(job.quality)}\n  Expires: ${job.candidateExpiresAt}` : ""}`,
+              {
+                quality: job.quality,
+                automatic: job.automatic,
+                candidateExpiresAt: job.candidateExpiresAt,
+                job,
+                history: result.history,
+              },
+            ),
+            structuredContent: { job, history: result.history },
+          };
         } catch (error) {
           // Tool now throws error when job not found
           return createError(error);
@@ -984,13 +1046,7 @@ ${r.content}\n`,
           contents: result.jobs.map((job) => ({
             uri: new URL(job.id, uri).href,
             mimeType: "application/json",
-            text: JSON.stringify({
-              id: job.id,
-              library: job.library,
-              version: job.version,
-              status: job.status,
-              error: job.error || undefined,
-            }),
+            text: JSON.stringify(job),
           })),
         };
       },
@@ -1025,13 +1081,7 @@ ${r.content}\n`,
               {
                 uri: uri.href,
                 mimeType: "application/json",
-                text: JSON.stringify({
-                  id: result.job.id,
-                  library: result.job.library,
-                  version: result.job.version,
-                  status: result.job.status,
-                  error: result.job.error || undefined,
-                }),
+                text: JSON.stringify(result),
               },
             ],
           };

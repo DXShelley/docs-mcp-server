@@ -36,9 +36,9 @@ describe("Refresh pipeline E2E", () => {
       expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
       // Each page was asked for with the validator stored for it, and the 304
       // left it as it was.
-      expect(site.requestsTo("/").at(-1)?.ifNoneMatch).toBe('"home-v1"');
+      expect(site.requestsTo("/").at(-1)?.ifNoneMatch).toBeNull();
       expect(site.requestsTo("/page1").at(-1)?.ifNoneMatch).toBe('"page1-v1"');
-      expect(h.outcomeOf(site.url("/"))).toBe(PageOutcome.Unchanged);
+      expect(h.outcomeOf(site.url("/"))).toBe(PageOutcome.Stored);
       expect(h.outcomeOf(site.url("/page1"))).toBe(PageOutcome.Unchanged);
       expect(await h.storedUrls()).toEqual([site.url("/"), site.url("/page1")]);
       expect(await h.contentOf(site.url("/page1"))).toContain("Stable content");
@@ -53,8 +53,9 @@ describe("Refresh pipeline E2E", () => {
 
       site.notFound("/page2");
       const refresh = await h.refresh();
-
-      expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(refresh.failure?.code).toBe("SHRINKAGE");
+      expect(await h.storedUrls()).toContain(site.url("/page2"));
+      expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
       expect(h.outcomeOf(site.url("/page2"))).toBe(PageOutcome.Absent);
       expect(await h.storedUrls()).toEqual([site.url("/"), site.url("/page1")]);
       const results = await h.search("Content of page");
@@ -105,8 +106,8 @@ describe("Refresh pipeline E2E", () => {
         .page("/c", leafPage("/c", "Updated /c"), { etag: '"/c-v2"' })
         .notFound("/e");
       const refresh = await h.refresh();
-
-      expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(refresh.failure?.code).toBe("SHRINKAGE");
+      expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
       expect(h.outcomeOf(site.url("/a"))).toBe(PageOutcome.Unchanged);
       expect(h.outcomeOf(site.url("/b"))).toBe(PageOutcome.Absent);
       expect(h.outcomeOf(site.url("/c"))).toBe(PageOutcome.Stored);
@@ -185,8 +186,8 @@ describe("Refresh pipeline E2E", () => {
 
       await h.updateStoredOptions({ excludePatterns: ["/docs/internal/**"] });
       const refresh = await h.refresh();
-
-      expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(refresh.failure?.code).toBe("SHRINKAGE");
+      expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
       expect(h.outcomeOf(site.url("/docs/internal/secret"))).toBe(PageOutcome.Excluded);
       expect(site.requestsTo("/docs/internal/secret")).toHaveLength(scrapeRequestCount);
       expect(await h.storedUrls()).toEqual([site.url("/"), site.url("/docs/guide")]);
@@ -213,7 +214,7 @@ describe("Refresh pipeline E2E", () => {
       const job = await h.scrape();
 
       expect(job.status).toBe(PipelineJobStatus.FAILED);
-      expect(job.errorMessage).toContain(`Root page not found: ${site.url("/")}`);
+      expect(job.failure?.code).toBe("NOT_FOUND");
       expect(await h.storedUrls()).toEqual([]);
     });
 
@@ -233,16 +234,12 @@ describe("Refresh pipeline E2E", () => {
 
       const job = await h.scrape({ ignoreErrors: true });
 
-      expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(job.status).toBe(PipelineJobStatus.FAILED);
       // Both attempts reached the stalled page: the first timed out and was
       // retried, so the page was dropped by the timeout and not by some gate.
       expect(site.requestsTo("/timeout-page")).toHaveLength(2);
       expect(h.outcomeOf(site.url("/timeout-page"))).toBe(PageOutcome.Failed);
-      expect(await h.storedUrls()).toEqual([
-        site.url("/"),
-        site.url("/page1"),
-        site.url("/page2"),
-      ]);
+      expect(await h.storedUrls()).toEqual([]);
     });
   });
 
@@ -332,8 +329,8 @@ describe("Refresh pipeline E2E", () => {
       site.redirect("/start", "/landing", 302);
       await h.updateStoredOptions({ includePatterns: ["/docs/**"] });
       const refresh = await h.refresh();
-
-      expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(refresh.failure?.code).toBe("SHRINKAGE");
+      expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
       expect(await h.storedUrls()).toEqual([site.url("/docs/guide"), site.url("/landing")]);
     });
 
@@ -433,7 +430,7 @@ describe("Refresh pipeline E2E", () => {
       const job = await h.scrape({ url: blocked.url("/"), maxDepth: 0 });
 
       expect(job.status).toBe(PipelineJobStatus.FAILED);
-      expect(job.errorMessage).toContain("Security policy blocked network access");
+      expect(job.failure?.code).toBe("POLICY");
       expect(blocked.requests).toEqual([]);
       expect(await h.storedUrls()).toEqual([]);
     });
@@ -457,10 +454,10 @@ describe("Refresh pipeline E2E", () => {
           scrapeMode,
         });
 
-        expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+        expect(job.status).toBe(PipelineJobStatus.FAILED);
         expect(h.outcomeOf(allowed.url("/moved"))).toBe(PageOutcome.Failed);
         expect(blocked.requests).toEqual([]);
-        expect(await h.storedUrls()).toEqual([allowed.url("/")]);
+        expect(await h.storedUrls()).toEqual([]);
       });
 
       it("does not follow a link to a host off the allowlist", async () => {
@@ -474,10 +471,10 @@ describe("Refresh pipeline E2E", () => {
           scrapeMode,
         });
 
-        expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+        expect(job.status).toBe(PipelineJobStatus.FAILED);
         expect(h.outcomeOf(internal.url("/admin"))).toBe(PageOutcome.Failed);
         expect(internal.requests).toEqual([]);
-        expect(await h.storedUrls()).toEqual([allowed.url("/")]);
+        expect(await h.storedUrls()).toEqual([]);
       });
     });
   });

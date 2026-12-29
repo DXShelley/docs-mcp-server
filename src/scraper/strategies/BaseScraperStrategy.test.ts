@@ -289,7 +289,7 @@ describe("BaseScraperStrategy", () => {
           slowItemSettled = true;
           return new Error("Slow item aborted");
         },
-        { maxPages: 5, maxDepth: 1, ignoreErrors: false },
+        { maxPages: 5, maxDepth: 1, maxConcurrency: 2, ignoreErrors: false },
       );
 
       await expect(run.done).rejects.toThrow("Child failed");
@@ -612,7 +612,10 @@ describe("BaseScraperStrategy", () => {
       ];
       const run = await crawl(() => page(), { initialQueue });
 
-      expect(run.processed).toEqual(initialQueue);
+      expect(run.processed).toEqual([
+        { ...initialQueue[0], etag: undefined },
+        ...initialQueue.slice(1),
+      ]);
       expect(eventFor(run.events, `${ROOT}page1`)).toMatchObject({
         pageId: 101,
         depth: 1,

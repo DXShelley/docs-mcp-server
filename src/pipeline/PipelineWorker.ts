@@ -14,6 +14,7 @@ import {
   type ScraperProgressEvent,
   type ScrapeSummary,
 } from "../scraper/types";
+import { DEFAULT_EXCLUSION_PATTERNS } from "../scraper/utils/defaultPatterns";
 import { describeLinkRejection } from "../scraper/utils/linkRejection";
 import type { DocumentManagementService } from "../store";
 import type { CollectionAttempt, CollectionLease } from "../store/CollectionStore";
@@ -26,13 +27,14 @@ import {
 } from "./collection/GitHubCollectionClient";
 import { CollectionError, type CollectionManifest } from "./collection/types";
 import { CancellationError } from "./errors";
-import type { InternalPipelineJob } from "./types";
+import type { InternalPipelineJob, JobActivityUpdate } from "./types";
 
 /**
  * Internal callbacks used by PipelineWorker.
  * These work with InternalPipelineJob before conversion to public interface.
  */
 interface WorkerCallbacks {
+  onJobActivity?: (job: InternalPipelineJob, update: JobActivityUpdate) => void;
   onJobProgress?: (job: InternalPipelineJob, progress: ScraperProgress) => Promise<void>;
   onJobError?: (
     job: InternalPipelineJob,
@@ -80,10 +82,7 @@ export class PipelineWorker {
       const completion = await this.collectLocal(job, callbacks);
       signal.throwIfAborted();
       collections.save(lease, { completion });
-      if (
-        completion.failures.length ||
-        !["queue-exhausted", "max-pages"].includes(completion.reason)
-      ) {
+      if (completion.failures.length || completion.reason !== "queue-exhausted") {
         if (state.localOnly || !github || !allowsGitHubFallback(completion.failures))
           throw this.incomplete(completion);
         this.store.resetStagedVersion(lease);
@@ -153,6 +152,11 @@ export class PipelineWorker {
         collections.save(lease, downloaded);
         localPath = artifactPath;
       }
+      callbacks.onJobActivity?.(job, {
+        action: "Validating collection artifact",
+        actor: "server",
+        waiting: false,
+      });
       const manifest = await validateCollectionArtifact(
         localPath,
         artifact.request,
@@ -198,18 +202,37 @@ export class PipelineWorker {
       deliveryFailures: 0,
     });
     await callbacks.onJobStatusChange?.(job);
-    await this.store.prepareStagedVersion(lease, signal, async () => {
-      await callbacks.onJobStatusChange?.(job);
+    callbacks.onJobActivity?.(job, {
+      action: "Preparing staged index",
+      waiting: false,
+      actor: "server",
     });
+    await this.store.prepareStagedVersion(
+      lease,
+      signal,
+      async () => {
+        this.store.assertUpdateResources();
+        await callbacks.onJobStatusChange?.(job);
+      },
+      (action, source) =>
+        callbacks.onJobActivity?.(job, { action, source, record: false, waiting: false }),
+    );
     const completion = collections.assertLease(lease).state;
     const summary = completion.manifest?.summary ?? completion.completion;
     const warning =
       completion.importProgress?.chunksIndexed === 0
         ? emptyVersionWarning(job, { rejections: summary?.rejections ?? [] })
         : null;
+    callbacks.onJobActivity?.(job, { action: "Staged index ready" });
     collections.save(lease, { phase: "publishing", warning });
     await callbacks.onJobStatusChange?.(job);
+    callbacks.onJobActivity?.(job, {
+      action: "Checking publication conditions",
+      waiting: false,
+    });
     signal.throwIfAborted();
+    this.store.assessStagedVersion(lease);
+    callbacks.onJobActivity?.(job, { action: "Publishing staged index atomically" });
     this.store.publishStagedVersion(lease);
     return warning;
   }
@@ -218,7 +241,7 @@ export class PipelineWorker {
     return new CollectionError(
       completion.failures.find((failure) => !allowsGitHubFallback([failure])) ??
         completion.failures[0] ?? {
-          code: "UNKNOWN",
+          code: "INCOMPLETE",
           stage: "source",
           retryable: false,
           message: "Collection is incomplete; the published version is unchanged.",
@@ -275,11 +298,18 @@ export class PipelineWorker {
       };
       await callbacks.onJobStatusChange?.(job);
       if (attempt.runId === undefined && !attempt.dispatchPending) {
+        callbacks.onJobActivity?.(job, {
+          action: "Identifying collection workflow",
+          actor: "server",
+          waiting: false,
+        });
         const workflowId = await github.getWorkflowId(signal);
         attempt = saveAttempt({ dispatchPending: true, workflowId });
+        callbacks.onJobActivity?.(job, { action: "Triggering GitHub workflow" });
         try {
           const runId = await github.dispatch(attempt.request, signal);
           attempt = saveAttempt({ runId, runAttempt: 1, dispatchPending: false });
+          callbacks.onJobActivity?.(job, { action: "Workflow trigger confirmed" });
         } catch (error) {
           if (
             !(error instanceof CollectionError) ||
@@ -289,6 +319,10 @@ export class PipelineWorker {
         }
       }
       if (attempt.runId === undefined) {
+        callbacks.onJobActivity?.(job, {
+          action: "Confirming workflow trigger and associating run",
+          waiting: true,
+        });
         for (let check = 0; check < 10; check++) {
           const found = await github.findDispatchedRun(attempt.request, signal);
           if (found) {
@@ -312,6 +346,12 @@ export class PipelineWorker {
           message:
             "Cannot confirm the GitHub submission. Refresh explicitly to authorize another attempt; late results cannot publish.",
         });
+      callbacks.onJobActivity?.(job, {
+        action: "Waiting for GitHub runner",
+        actor: "github",
+        waiting: true,
+      });
+      const seenSteps = new Map<number, string>();
       const run = await github.waitForRun(
         attempt.request,
         attempt.runId,
@@ -334,14 +374,49 @@ export class PipelineWorker {
           await callbacks.onJobStatusChange?.(job);
         },
         attempt.runAttempt,
+        (observation) => {
+          if (observation.error) {
+            callbacks.onJobActivity?.(job, { observationError: true });
+            return;
+          }
+          for (const step of observation.steps.filter(
+            (step) => step.status !== "queued",
+          )) {
+            const key = JSON.stringify(step);
+            if (seenSteps.get(step.number) === key) continue;
+            seenSteps.set(step.number, key);
+            const { action, ...remoteStep } = step;
+            callbacks.onJobActivity?.(job, {
+              action,
+              actor: "github",
+              waiting: false,
+              remoteStep,
+              remoteObservedAt: observation.observedAt,
+              observationError: false,
+            });
+          }
+          callbacks.onJobActivity?.(job, {
+            record: false,
+            remoteObservedAt: observation.observedAt,
+            observationError: false,
+          });
+        },
       );
       saveAttempt({ finishedAt: run.updatedAt, conclusion: run.conclusion ?? undefined });
       let manifest: CollectionManifest | undefined;
       try {
         collections.save(lease, { phase: "downloading" });
         await callbacks.onJobStatusChange?.(job);
+        callbacks.onJobActivity?.(job, {
+          action: "Finding collection artifact",
+          actor: "server",
+          waiting: false,
+        });
         const artifact = await github.getArtifact(attempt.request, run, signal);
         collections.save(lease, { artifact });
+        callbacks.onJobActivity?.(job, {
+          action: "Downloading and validating collection artifact",
+        });
         const downloaded = await github.downloadArtifact(artifact, artifactPath, signal);
         manifest = downloaded.manifest;
         collections.save(lease, downloaded);
@@ -372,6 +447,12 @@ export class PipelineWorker {
         staged: false,
         failure: undefined,
       });
+      callbacks.onJobActivity?.(job, {
+        action: "Retrying remote collection",
+        newSegment: true,
+        actor: "server",
+        waiting: false,
+      });
     }
   }
 
@@ -387,12 +468,28 @@ export class PipelineWorker {
     let completion: ScrapeCompletion;
     this.store.resetStagedVersion(lease, record.state.refresh || record.state.append);
     let writeFailure: unknown;
+    let incompletePage = false;
     try {
       const summary = await this.scraperService.scrape(
-        job.scraperOptions,
+        {
+          ...job.scraperOptions,
+          onActivity: (action, source, waiting) =>
+            callbacks.onJobActivity?.(job, {
+              action,
+              source,
+              record: waiting !== undefined,
+              waiting: waiting ?? false,
+            }),
+        },
         async (progress) => {
           signal.throwIfAborted();
           collections.assertLease(lease);
+          if (
+            progress.outcome === PageOutcome.Failed ||
+            (progress.outcome === PageOutcome.Stored && !progress.result) ||
+            progress.emptyPage?.pipelineFailed
+          )
+            incompletePage = true;
           try {
             switch (progress.outcome) {
               case PageOutcome.Stored:
@@ -443,6 +540,20 @@ export class PipelineWorker {
       completion = completionFromError(error);
     }
     signal.throwIfAborted();
+    if (incompletePage && completion.failures.length === 0)
+      return {
+        ...completion,
+        reason: "failed",
+        failures: [
+          {
+            code: "INCOMPLETE",
+            stage: "source",
+            retryable: true,
+            message:
+              "One or more pages could not be processed; published documentation is unchanged.",
+          },
+        ],
+      };
     return completion;
   }
 
@@ -482,7 +593,16 @@ export class PipelineWorker {
 
       // --- Core Job Logic ---
       const summary = await this.scraperService.scrape(
-        scraperOptions,
+        {
+          ...scraperOptions,
+          onActivity: (action, source, waiting) =>
+            callbacks.onJobActivity?.(job, {
+              action,
+              source,
+              record: waiting !== undefined,
+              waiting: waiting ?? false,
+            }),
+        },
         async (progress: ScraperProgressEvent) => {
           // Check for cancellation signal before processing each document
           if (signal.aborted) {
@@ -698,7 +818,9 @@ function emptyVersionWarning(job: InternalPipelineJob, summary: ScrapeSummary): 
   }
   const links = top.count === 1 ? "1 link was" : `${top.count} links were`;
   const defaultsNote =
-    top.rejection.check === "exclude" && job.scraperOptions.excludePatterns === undefined
+    top.rejection.check === "exclude" &&
+    (job.scraperOptions.excludePatterns === undefined ||
+      DEFAULT_EXCLUSION_PATTERNS.includes(top.rejection.pattern))
       ? "; default exclude patterns apply unless excludePatterns is set"
       : "";
   return `No documents were stored for ${name}. ${links} skipped as ${describeLinkRejection(top.rejection)}${defaultsNote}.`;

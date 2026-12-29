@@ -14,6 +14,8 @@ function setup(readOnly: boolean) {
   const pipeline = {
     enqueueScrapeJob: vi.fn().mockResolvedValue("job-1"),
     enqueueRefreshJob: vi.fn().mockResolvedValue("job-2"),
+    approveCollection: vi.fn(),
+    configureRefresh: vi.fn(),
     getJobs: vi.fn().mockResolvedValue([]),
     cancelJob: vi.fn().mockResolvedValue(undefined),
     clearCompletedJobs: vi.fn().mockResolvedValue(0),
@@ -48,6 +50,14 @@ describe("appRouter on a read-only server", () => {
         () => caller.enqueueScrapeJob({ library: "x", options: OPTIONS }),
       ],
       ["enqueueRefreshJob", () => caller.enqueueRefreshJob({ library: "x" })],
+      [
+        "approveCollection",
+        () => caller.approveCollection({ id: "job-1", fingerprint: "a".repeat(64) }),
+      ],
+      [
+        "configureRefresh",
+        () => caller.configureRefresh({ library: "x", version: "", mode: "tracking" }),
+      ],
       ["cancelJob", () => caller.cancelJob({ id: "job-1" })],
       ["clearCompletedJobs", () => caller.clearCompletedJobs()],
       ["removeDocs", () => caller.removeDocs({ library: "x" })],

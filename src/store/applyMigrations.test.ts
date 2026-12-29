@@ -667,6 +667,7 @@ describe("Database Migrations", () => {
     async function preparePre021() {
       await applyMigrations(db);
       db.exec(`DROP TRIGGER collection_cancel_before_version_delete;
+        DROP TABLE collection_worker;
         DROP TABLE collection_chunks;
         DROP TABLE collection_pages;
         DROP TABLE collection_jobs;

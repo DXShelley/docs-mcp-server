@@ -47,7 +47,7 @@ describe("pipelineRouter", () => {
     const id = await manager.enqueueScrapeJob("x", null, OPTIONS);
     const old = await manager.getJob(id);
     if (!old) throw new Error("Expected queued job");
-    expect((await caller.getJob({ id }))?.phase).toBeUndefined();
+    expect((await caller.getJob({ id }))?.phase).toBe("local_collecting");
     const fields = {
       phase: "importing",
       attempt: 1,

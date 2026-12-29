@@ -133,8 +133,8 @@ async function openLocal(options: OpenBackendOptions, closer: Closer): Promise<B
       interruptedJobs: jobs.interruptedJobs,
       appConfig,
     });
-    await manager.start();
     closer.add(() => manager.stop());
+    await manager.start();
     pipeline = manager;
   }
 

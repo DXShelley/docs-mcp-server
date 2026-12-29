@@ -80,6 +80,8 @@ export interface RawContent {
  * Options for configuring content fetching behavior
  */
 export interface FetchOptions {
+  /** Execution-only progress observation, without response bodies or headers. */
+  onActivity?: (action: string, source: string, waiting?: boolean) => void;
   /** Maximum retry attempts for failed fetches */
   maxRetries?: number;
   /** Base delay between retries in milliseconds */

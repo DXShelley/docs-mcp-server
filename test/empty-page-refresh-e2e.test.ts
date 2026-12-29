@@ -42,7 +42,10 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
 
     // The page is now genuinely empty: valid HTML, clean pipeline run, no text.
     site.page("/article", emptyPage(), { etag: '"article-v2"' });
-    expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    const smaller = await h.refresh();
+    expect(smaller.failure?.code).toBe("SHRINKAGE");
+    expect(await h.contentOf(ARTICLE)).toContain(PHRASE);
+    expect((await h.approve(smaller)).status).toBe(PipelineJobStatus.COMPLETED);
 
     // The outcome is named, not inferred from a null result. The page still
     // exists, its old content is gone, and the validator moved forward because
@@ -57,7 +60,7 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
     // The title is the page's metadata, not its text, so it cannot make a
     // page with nothing in its body count as content.
     site.page("/article", `<html><head><title>${PHRASE}</title></head><body></body></html>`);
-    expect((await h.scrape()).status).toBe(PipelineJobStatus.COMPLETED);
+    expect((await h.scrape()).failure?.code).toBe("EMPTY_COLLECTION");
 
     expect(h.outcomeOf(ARTICLE)).toBe(PageOutcome.Empty);
     expect(await h.contentOf(ARTICLE)).toBe("");
@@ -78,7 +81,9 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
     // The new document has text but nothing to index: it splits into no
     // chunks. The old chunks must go, or search keeps answering with them.
     site.page("/article", markdown, { type: "text/markdown", etag: '"article-v2"' });
-    expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    const smaller = await h.refresh();
+    expect(smaller.failure?.code).toBe("SHRINKAGE");
+    expect((await h.approve(smaller)).status).toBe(PipelineJobStatus.COMPLETED);
 
     expect(h.outcomeOf(ARTICLE)).toBe(PageOutcome.Empty);
     expect((await h.storedPage(ARTICLE))?.etag).toBe('"article-v2"');
@@ -117,7 +122,8 @@ describe("Empty page and extraction failure refresh handling E2E", () => {
     // A page recorded as empty carries a validator, so subsequent refreshes
     // cost one conditional request and write nothing.
     site.page("/article", emptyPage(), { etag: '"empty-v1"' });
-    expect((await h.scrape()).status).toBe(PipelineJobStatus.COMPLETED);
+    site.page("/", leafPage("Home", "Useful nonempty documentation.") + '<a href="/article">Article</a>');
+    expect((await h.scrape({ url: site.url("/") })).status).toBe(PipelineJobStatus.COMPLETED);
     expect((await h.storedPage(ARTICLE))?.etag).toBe('"empty-v1"');
 
     expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);

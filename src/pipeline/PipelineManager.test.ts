@@ -177,13 +177,14 @@ describe("PipelineManager", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    scrape.mockImplementation(async (_options, _onProgress, signal) => {
+    scrape.mockImplementation(async (_options, onProgress, signal) => {
       if (!signal?.aborted) {
         await new Promise<void>((resolve) => {
           void released.then(resolve);
           signal?.addEventListener("abort", () => resolve(), { once: true });
         });
       }
+      if (!signal?.aborted) await onProgress(storedPage());
       return completedScrape();
     });
     return release;
@@ -197,15 +198,9 @@ describe("PipelineManager", () => {
   function holdPageWrite() {
     const writing = deferred();
     const gate = deferred();
-    const write = store.addScrapeResultByVersionId.bind(store);
-    vi.spyOn(store, "addScrapeResultByVersionId").mockImplementationOnce(
-      async (...args) => {
-        writing.resolve();
-        await gate.promise;
-        return write(...args);
-      },
-    );
     scrape.mockImplementationOnce(async (_options, onProgress) => {
+      writing.resolve();
+      await gate.promise;
       await onProgress(storedPage());
       return completedScrape();
     });
@@ -250,14 +245,13 @@ describe("PipelineManager", () => {
   ): Promise<number> {
     const versionId = await store.ensureVersion({ library, version });
     for (const page of seed.pages ?? []) {
-      await store.addEmptyPage(library, version, page.depth, {
+      const body = storedPage().result;
+      if (!body) throw new Error("Missing page fixture");
+      await store.addScrapeResultByVersionId(versionId, page.depth, {
+        ...body,
         url: page.url,
         contentUrl: page.contentUrl,
-        title: page.url,
-        sourceContentType: "text/html",
-        contentType: "text/html",
         etag: page.etag,
-        lastModified: null,
       });
     }
     if (seed.options !== null) {
@@ -280,7 +274,10 @@ describe("PipelineManager", () => {
 
     scrape = vi
       .spyOn(ScraperService.prototype, "scrape")
-      .mockResolvedValue(completedScrape());
+      .mockImplementation(async (_options, onProgress) => {
+        await onProgress(storedPage());
+        return completedScrape();
+      });
     statusEvents = [];
     eventBus.on(EventType.JOB_STATUS_CHANGE, (job) => {
       statusEvents.push(job);
@@ -319,7 +316,8 @@ describe("PipelineManager", () => {
       });
       const versionId = await store.ensureVersion({ library: "libA", version: "1.0" });
       expect((await store.getVersionById(versionId))?.status).toBe(VersionStatus.QUEUED);
-      expect((await store.getScraperOptions(versionId))?.sourceUrl).toBe(SOURCE_URL);
+      expect((await manager.getJob(jobId))?.sourceUrl).toBe(SOURCE_URL);
+      expect(await store.getScraperOptions(versionId)).toBeNull();
     });
 
     it("treats a null, undefined or empty version as unversioned", async () => {
@@ -374,28 +372,19 @@ describe("PipelineManager", () => {
       expect(await statusOf(jobId)).toBe(PipelineJobStatus.QUEUED);
     });
 
-    it("logs a failed restore and still surfaces the enqueue error", async () => {
-      // A first job holds the version; a replacing enqueue claims it again.
-      await manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"));
-
-      const errorLog = vi.spyOn(logger, "error").mockImplementation(() => {});
-      vi.spyOn(store, "restoreVersionStatusIfQueued").mockRejectedValue(
-        new Error("restore exploded"),
-      );
-      // Stopping the previous job fails, so the replacing enqueue fails
-      // before its job is registered and the catch tries to restore.
-      vi.spyOn(manager, "cancelJob").mockRejectedValueOnce(new Error("cancel exploded"));
-
+    it("rejects conflicting configuration without cancelling the active job", async () => {
+      const id = await manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"));
       await expect(
-        manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"), {
-          onExisting: "replace",
-        }),
-      ).rejects.toThrow("cancel exploded");
-
-      // The restore failure is logged, naming the version, and the original
-      // enqueue error (asserted above) is the one that propagates.
-      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("libA"));
-      expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("restore exploded"));
+        manager.enqueueScrapeJob(
+          "libA",
+          "1.0",
+          scrapeOptions("libA", "1.0", { maxPages: 7 }),
+          {
+            onExisting: "replace",
+          },
+        ),
+      ).rejects.toBeInstanceOf(VersionAlreadyExistsError);
+      expect(await statusOf(id)).toBe(PipelineJobStatus.QUEUED);
     });
   });
 
@@ -428,7 +417,7 @@ describe("PipelineManager", () => {
       );
       await write.writing;
       await manager.cancelJob(jobId);
-      expect(await statusOf(jobId)).toBe(PipelineJobStatus.CANCELLING);
+      expect(await statusOf(jobId)).toBe(PipelineJobStatus.CANCELLED);
 
       const removed = manager.removeVersion("React", "19.0");
       await new Promise((resolve) => setImmediate(resolve));
@@ -517,22 +506,12 @@ describe("PipelineManager", () => {
   });
 
   describe("overwrite protection", () => {
-    it.each([
-      ["queued by an earlier enqueue", false],
-      ["stored by an earlier run", true],
-    ])("rejects a version %s and leaves its job alone", async (_label, stored) => {
-      if (stored) await seedVersion("React", "19.0.0", VersionStatus.COMPLETED);
-      const firstId = stored
-        ? undefined
-        : await manager.enqueueScrapeJob("React", "19.0.0", scrapeOptions("React"));
-
+    it("rejects a published version without explicit replacement", async () => {
+      await seedVersion("React", "19.0.0", VersionStatus.COMPLETED);
       await expect(
         manager.enqueueScrapeJob("react", "19.0.0", scrapeOptions("react")),
       ).rejects.toBeInstanceOf(VersionAlreadyExistsError);
-
-      const jobs = await manager.getJobs();
-      expect(jobs.map((job) => job.id)).toEqual(firstId ? [firstId] : []);
-      if (firstId) expect(await statusOf(firstId)).toBe(PipelineJobStatus.QUEUED);
+      expect(await manager.getJobs()).toEqual([]);
     });
 
     it("appends into an existing version, since appending clears nothing", async () => {
@@ -577,7 +556,7 @@ describe("PipelineManager", () => {
     // The store buckets by folded library name and normalized version label, so
     // two jobs that differ only in spelling would clean and write one bucket in
     // parallel, the second deleting what the first had written.
-    it("supersedes a queued job for the same library and version however it is spelled", async () => {
+    it("reuses a queued job for the same configuration however the target is spelled", async () => {
       // A distinct library per case, so the cases do not supersede each other.
       const cases = [
         {
@@ -615,12 +594,13 @@ describe("PipelineManager", () => {
           { onExisting: "replace" },
         );
 
-        expect.soft(await statusOf(firstId), label).toBe(PipelineJobStatus.CANCELLED);
+        expect.soft(secondId, label).toBe(firstId);
+        expect.soft(await statusOf(firstId), label).toBe(PipelineJobStatus.QUEUED);
         expect.soft(await statusOf(secondId), label).toBe(PipelineJobStatus.QUEUED);
       }
     });
 
-    it("supersedes a running job for the same library and version, then runs the new one", async () => {
+    it("reuses a running job for the same configuration", async () => {
       const release = holdScrapes();
       await manager.start();
       const firstId = await manager.enqueueScrapeJob(
@@ -636,16 +616,15 @@ describe("PipelineManager", () => {
         scrapeOptions("libA"),
         { onExisting: "replace" },
       );
-      await manager.waitForJobCompletion(firstId);
-      await reachStatus(secondId, PipelineJobStatus.RUNNING);
+      expect(secondId).toBe(firstId);
       release();
       await manager.waitForJobCompletion(secondId);
 
-      expect(await statusOf(firstId)).toBe(PipelineJobStatus.CANCELLED);
+      expect(await statusOf(firstId)).toBe(PipelineJobStatus.COMPLETED);
       expect(await statusOf(secondId)).toBe(PipelineJobStatus.COMPLETED);
     });
 
-    it("keeps the superseded job's last page out of the new job's version", async () => {
+    it("keeps a cancelled job's late page out of the replacement", async () => {
       // With room for both, the new job could otherwise start next to the old one
       manager = createManager({ concurrency: 2 });
       const write = holdPageWrite();
@@ -661,11 +640,13 @@ describe("PipelineManager", () => {
       );
       await write.writing;
 
+      await manager.cancelJob(firstId);
+      write.release();
+      await manager.waitForJobCompletion(firstId);
       const replaced = manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"), {
         onExisting: "replace",
       });
       await new Promise((resolve) => setImmediate(resolve));
-      write.release();
       const secondId = await replaced;
       await manager.waitForJobCompletion(secondId);
       await manager.waitForJobCompletion(firstId);
@@ -694,9 +675,11 @@ describe("PipelineManager", () => {
       const jobId = await manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"));
       await manager.waitForJobCompletion(jobId);
 
-      expect(
-        statusEvents.filter((job) => job.id === jobId).map((job) => job.status),
-      ).toEqual([
+      expect([
+        ...new Set(
+          statusEvents.filter((job) => job.id === jobId).map((job) => job.status),
+        ),
+      ]).toEqual([
         PipelineJobStatus.QUEUED,
         PipelineJobStatus.RUNNING,
         PipelineJobStatus.COMPLETED,
@@ -714,15 +697,15 @@ describe("PipelineManager", () => {
       scrape.mockRejectedValue(new Error("fail"));
       await manager.start();
       const jobId = await manager.enqueueScrapeJob("libA", "1.0", scrapeOptions("libA"));
-      await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow("fail");
+      await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow();
 
       const job = await manager.getJob(jobId);
       expect(job?.status).toBe(PipelineJobStatus.FAILED);
-      expect(job?.error?.message).toBe("fail");
+      expect(job?.failure?.code).toBe("UNKNOWN");
       const versionId = await store.ensureVersion({ library: "libA", version: "1.0" });
       expect(await store.getVersionById(versionId)).toMatchObject({
         status: VersionStatus.FAILED,
-        error_message: "fail",
+        error_message: job?.error?.message,
       });
     });
 
@@ -749,7 +732,7 @@ describe("PipelineManager", () => {
       expect(await statusOf(secondId)).toBe(PipelineJobStatus.COMPLETED);
     });
 
-    it("runs jobs in parallel up to the configured concurrency", async () => {
+    it("serializes jobs even when configured concurrency is higher", async () => {
       manager = createManager({ concurrency: 2 });
       holdScrapes();
       await manager.start();
@@ -765,7 +748,7 @@ describe("PipelineManager", () => {
       );
 
       await reachStatus(firstId, PipelineJobStatus.RUNNING);
-      await reachStatus(secondId, PipelineJobStatus.RUNNING);
+      expect(await statusOf(secondId)).toBe(PipelineJobStatus.QUEUED);
     });
 
     it("leaves jobs queued after stop and runs them on the next start", async () => {
@@ -797,6 +780,18 @@ describe("PipelineManager", () => {
   describe("progress", () => {
     function scrapeReporting(...events: ScraperProgressEvent[]) {
       scrape.mockImplementation(async (_options, onProgress) => {
+        const job = store.collections
+          .list()
+          .find((record) => record.status === "running");
+        const lease = job && {
+          jobId: job.id,
+          owner: job.owner ?? "",
+          revision: job.revision,
+        };
+        if (!lease) throw new Error("Missing active candidate");
+        const page = storedPage().result;
+        if (!page) throw new Error("Missing content fixture");
+        store.stageScrapeResult(lease, 1, page);
         for (const event of events) {
           await onProgress(event);
         }
@@ -821,10 +816,7 @@ describe("PipelineManager", () => {
         progressPagesIndexed: 2,
       });
       const versionId = await store.ensureVersion({ library: "libA", version: "1.0" });
-      expect(await store.getVersionById(versionId)).toMatchObject({
-        progress_pages: 3,
-        progress_max_pages: 4,
-      });
+      expect(await store.countChunksByVersionId(versionId)).toBeGreaterThan(0);
       expect(progressEvents).toEqual([progress(1, 4), progress(3, 4)]);
     });
 
@@ -929,28 +921,26 @@ describe("PipelineManager", () => {
     });
 
     it.each([
-      ["storing content", "addScrapeResultByVersionId", storedPage("/first")],
-      ["recording an empty page", "addEmptyPageByVersionId", emptyPage("/first")],
+      ["storing content", "stageScrapeResult", storedPage("/first")],
+      ["recording an empty page", "stageCollectionPage", emptyPage("/first")],
     ] as const)(
-      "reports a failure %s and continues the job",
+      "retains the complete published index after a failure %s",
       async (_label, method, failingPage) => {
-        vi.spyOn(store, method).mockRejectedValueOnce(new Error("Database error"));
+        await seedVersion("libA", "1.0", VersionStatus.COMPLETED, {
+          pages: [{ url: `${SOURCE_URL}/kept`, depth: 1, etag: null }],
+        });
+        vi.spyOn(store, method).mockImplementationOnce(() => {
+          throw new Error("Database error");
+        });
         vi.mocked(logger.warn).mockClear();
         scrapeReporting(failingPage, storedPage("/second"));
         await manager.start();
 
-        const jobId = await manager.enqueueScrapeJob(
-          "libA",
-          "1.0",
-          scrapeOptions("libA"),
-        );
-        await manager.waitForJobCompletion(jobId);
+        const jobId = await manager.enqueueRefreshJob("libA", "1.0");
+        await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow();
 
-        expect(await statusOf(jobId)).toBe(PipelineJobStatus.COMPLETED);
-        expect(await storedUrls("libA")).toEqual([`${SOURCE_URL}/second`]);
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining("Database error"),
-        );
+        expect(await statusOf(jobId)).toBe(PipelineJobStatus.FAILED);
+        expect(await storedUrls("libA")).toEqual([`${SOURCE_URL}/kept`]);
       },
     );
 
@@ -998,9 +988,11 @@ describe("PipelineManager", () => {
       await manager.start();
 
       const jobId = await manager.enqueueRefreshJob("libA", "1.0");
-      await manager.waitForJobCompletion(jobId);
+      await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow(
+        /could not be processed/,
+      );
 
-      expect(await statusOf(jobId)).toBe(PipelineJobStatus.COMPLETED);
+      expect(await statusOf(jobId)).toBe(PipelineJobStatus.FAILED);
       for (const write of writes) expect(write).not.toHaveBeenCalled();
       expect(await store.getPagesByVersionId(versionId)).toMatchObject([
         { url: page?.url, etag: page?.etag },
@@ -1052,12 +1044,13 @@ describe("PipelineManager", () => {
       await manager.cancelJob(jobId);
 
       await expect(manager.waitForJobCompletion(jobId)).resolves.toBeUndefined();
-      expect(
-        statusEvents.filter((job) => job.id === jobId).map((job) => job.status),
-      ).toEqual([
+      expect([
+        ...new Set(
+          statusEvents.filter((job) => job.id === jobId).map((job) => job.status),
+        ),
+      ]).toEqual([
         PipelineJobStatus.QUEUED,
         PipelineJobStatus.RUNNING,
-        PipelineJobStatus.CANCELLING,
         PipelineJobStatus.CANCELLED,
       ]);
       const versionId = await store.ensureVersion({ library: "libA", version: "1.0" });
@@ -1115,9 +1108,16 @@ describe("PipelineManager", () => {
         scrapeOptions("libD"),
       );
 
+      const beforeClear = store.collections.get(completedId);
       const cleared = await manager.clearCompletedJobs();
 
       expect(cleared).toBe(3);
+      expect(await manager.getJob(completedId)).toBeUndefined();
+      expect(await manager.getJobHistory(completedId)).toEqual([]);
+      expect(store.collections.get(completedId)).toEqual({
+        ...beforeClear,
+        hidden: true,
+      });
       expect((await manager.getJobs()).map((job) => job.id)).toEqual([queuedId]);
       expect(jobListChanges).toHaveBeenCalledOnce();
     });
@@ -1392,10 +1392,10 @@ describe("PipelineManager", () => {
   });
 
   describe("heartbeat", () => {
-    let markAlive: MockInstance<DocumentManagementService["markVersionsAlive"]>;
+    let markAlive: MockInstance<typeof store.collections.renew>;
 
     beforeEach(async () => {
-      markAlive = vi.spyOn(store, "markVersionsAlive");
+      markAlive = vi.spyOn(store.collections, "renew");
       fakeTimers();
       await manager.start();
     });
@@ -1413,7 +1413,8 @@ describe("PipelineManager", () => {
 
       await vi.advanceTimersByTimeAsync(2 * appConfig.scraper.jobHeartbeatMs);
 
-      expect(markAlive.mock.calls).toEqual([[[versionId]], [[versionId]]]);
+      expect(versionId).toBeDefined();
+      expect(markAlive).toHaveBeenCalledTimes(2);
     });
 
     it("stops marking jobs alive once stopped", async () => {

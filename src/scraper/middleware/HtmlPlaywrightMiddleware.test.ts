@@ -346,57 +346,67 @@ describe("HtmlPlaywrightMiddleware", () => {
         expect(context.warnings ?? []).toEqual([]);
       },
     );
-    it.each([
-      ["usable static HTML", FETCHED_HTML, true],
-      [
-        "a loading shell",
-        "<html><body><div id='root'>Loading...</div></body></html>",
-        false,
-      ],
-      [
-        "an image-only shell",
-        "<html><body><div id='root'></div><img alt='Product' src='logo.png'></body></html>",
-        false,
-      ],
-      [
-        "an empty application shell",
-        "<html><body><div id='root'></div></body></html>",
-        false,
-      ],
-    ])(
-      "only accepts fetched content after a render failure when it contains text: %s",
-      async (_label, html, usable) => {
-        const error = new playwrightErrors.TimeoutError(
-          "Simulated optional render timeout",
+    describe.each(["timeout", "unavailable"] as const)(
+      "optional browser %s",
+      (failure) => {
+        it.each([
+          ["usable static HTML", FETCHED_HTML, true],
+          [
+            "a loading shell",
+            "<html><body><div id='root'>Loading...</div></body></html>",
+            false,
+          ],
+          [
+            "an image-only shell",
+            "<html><body><div id='root'></div><img alt='Product' src='logo.png'></body></html>",
+            false,
+          ],
+          [
+            "an empty application shell",
+            "<html><body><div id='root'></div></body></html>",
+            false,
+          ],
+        ])(
+          "only accepts fetched content after a render failure when it contains text: %s",
+          async (_label, html, usable) => {
+            const error =
+              failure === "timeout"
+                ? new playwrightErrors.TimeoutError("Simulated optional render timeout")
+                : new Error("Simulated local browser launch failure");
+            const page = fakePage();
+            if (failure === "timeout") {
+              page.goto.mockRejectedValue(error);
+              launch(fakeBrowser(page).browser);
+            } else {
+              vi.mocked(chromium.launch).mockRejectedValue(error);
+            }
+            const pipeline = new HtmlPipeline({
+              ...DEFAULT_CONFIG,
+              scraper: makeScraperConfig(),
+            });
+            try {
+              const result = await pipeline.process(
+                {
+                  source: "https://example.com/page",
+                  content: html,
+                  mimeType: "text/html",
+                  status: FetchStatus.SUCCESS,
+                },
+                {
+                  url: "https://example.com/page",
+                  library: "static-fallback",
+                  version: "",
+                  scrapeMode: ScrapeMode.Auto,
+                },
+              );
+              expect(result.errors).toEqual(usable ? [] : [error]);
+              expect(result.warnings ?? []).toEqual(usable ? [error] : []);
+              expect(result.chunks?.some((chunk) => chunk.content.trim())).toBe(usable);
+            } finally {
+              await pipeline.close();
+            }
+          },
         );
-        const page = fakePage();
-        page.goto.mockRejectedValue(error);
-        launch(fakeBrowser(page).browser);
-        const pipeline = new HtmlPipeline({
-          ...DEFAULT_CONFIG,
-          scraper: makeScraperConfig(),
-        });
-        try {
-          const result = await pipeline.process(
-            {
-              source: "https://example.com/page",
-              content: html,
-              mimeType: "text/html",
-              status: FetchStatus.SUCCESS,
-            },
-            {
-              url: "https://example.com/page",
-              library: "static-fallback",
-              version: "",
-              scrapeMode: ScrapeMode.Auto,
-            },
-          );
-          expect(result.errors).toEqual(usable ? [] : [error]);
-          expect(result.warnings ?? []).toEqual(usable ? [error] : []);
-          expect(result.chunks?.some((chunk) => chunk.content.trim())).toBe(usable);
-        } finally {
-          await pipeline.close();
-        }
       },
     );
 

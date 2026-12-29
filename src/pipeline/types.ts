@@ -43,6 +43,19 @@ export type PublicScraperProgressEvent = Omit<ScraperProgressEvent, "result"> & 
  * Contains only serializable fields suitable for JSON transport.
  */
 export interface PipelineJob {
+  /** Persisted display progress, independent of execution checkpoints. */
+  activity?: JobActivity;
+  /** Safe metrics and exact approval token; no document bodies or credentials. */
+  quality?: {
+    fingerprint: string;
+    pages: number;
+    chars: number;
+    previousPages: number;
+    previousChars: number;
+    blocked: boolean;
+  };
+  candidateExpiresAt?: number;
+  automatic?: boolean;
   /** Unique identifier for the job. */
   id: string;
   /** The library name associated with the job. */
@@ -95,6 +108,54 @@ export interface PipelineJob {
   importProgress?: { pagesProcessed: number; pagesTotal: number; chunksIndexed: number };
   /** Sanitized terminal failure or recoverable GitHub connection diagnostic. */
   failure?: CollectionFailure;
+}
+
+/** Current observed work; timestamps are milliseconds since the epoch. */
+export interface JobActivity {
+  failureCode?: CollectionFailure["code"];
+  segment: number;
+  segmentStartedAt: number;
+  action: string;
+  actor: "server" | "github";
+  phase?: CollectionPhase;
+  phaseStartedAt: number;
+  actionStartedAt: number;
+  lastProgressAt: number;
+  observedAt: number;
+  remoteObservedAt?: number;
+  observationError?: boolean;
+  waiting?: boolean;
+  source?: string;
+  remoteStep?: {
+    number: number;
+    status: string;
+    conclusion: string | null;
+    startedAt: number | null;
+    completedAt: number | null;
+  };
+  counts: { pages: number; total?: number; indexed?: number; chunks?: number };
+}
+
+/** A significant transition, rather than a permanent per-page log. */
+export interface JobActivityEvent extends JobActivity {
+  sequence: number;
+  at: number;
+  status: PipelineJobStatus;
+  relatedJobId?: string;
+}
+
+/** Internal progress signal; only explicitly selected fields are persisted. */
+export interface JobActivityUpdate {
+  action?: string;
+  actor?: JobActivity["actor"];
+  source?: string;
+  waiting?: boolean;
+  record?: boolean;
+  newSegment?: boolean;
+  relatedJobId?: string;
+  remoteObservedAt?: number;
+  observationError?: boolean;
+  remoteStep?: JobActivityEvent["remoteStep"];
 }
 
 /**

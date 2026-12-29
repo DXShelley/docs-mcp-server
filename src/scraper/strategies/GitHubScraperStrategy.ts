@@ -331,6 +331,11 @@ export class GitHubScraperStrategy extends BaseScraperStrategy {
     return { owner, repo };
   }
 
+  /** A blob is a single file; it has no directory or link discovery to repeat. */
+  protected override shouldRediscoverRoot(options: ScraperOptions): boolean {
+    return !this.parseGitHubUrl(options.url).isBlob;
+  }
+
   private buildAuthCacheKey(explicitHeaders?: Record<string, string>): string {
     const normalizedHeaders = explicitHeaders
       ? Object.keys(explicitHeaders)

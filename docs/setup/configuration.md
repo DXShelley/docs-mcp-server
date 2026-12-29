@@ -163,7 +163,7 @@ docs-mcp-server --store-path /data/docs --read-only
 docs-mcp-server --server-name acme-docs --server-title "Acme Docs" --server-instructions-file /etc/acme/instructions.md
 ```
 
-The `scrape` command also takes per-job options, such as `--max-pages`, `--max-depth` and `--max-concurrency`, which override the matching `scraper` settings for that job.
+The `scrape` command also takes per-job options, such as `--max-pages` and `--max-depth`, which override the matching `scraper` settings for that job. It accepts `--max-concurrency` for compatibility, while the managed collection pipeline enforces a limit of one.
 
 ## The `config` Command
 
@@ -250,13 +250,13 @@ Bearer-token authentication for the MCP endpoint over HTTP. See [Authentication]
 
 ### Scraper (`scraper`)
 
-Settings for fetching and crawling. The `scrape` command can override `maxPages`, `maxDepth` and `maxConcurrency` for one job, and the `scrape_docs` MCP tool `maxPages` and `maxDepth`.
+Settings for fetching and crawling. The `scrape` command can override `maxPages` and `maxDepth` for one job, and the `scrape_docs` MCP tool supports both. The managed collection pipeline uses one worker, one active job and one page at a time; a higher `maxConcurrency` does not increase that limit. See [Refresh reliability](../guides/refresh-reliability.md).
 
 | Option | Default | Description |
 |:-------|:--------|:------------|
 | `maxPages` | `1000` | Maximum number of pages to crawl per job. |
 | `maxDepth` | `3` | Maximum link depth to traverse. |
-| `maxConcurrency` | `3` | Pages fetched at the same time within a job. It also sets how many jobs run at the same time. |
+| `maxConcurrency` | `1` | Compatibility setting for scraper callers; the managed collection pipeline enforces one active job and one page at a time. |
 | `jobHeartbeatMs` | `15000` | How often a process marks its running and queued jobs alive in the store (ms). A server that starts on the same store treats a job as interrupted only after four intervals without a mark, so use one value for every process on a store. |
 | `abortOnFailureRate` | `0.5` | Share of failed pages, from 0 to 1, above which a crawl stops. The start page does not count, and the check begins once 10 pages have finished. |
 | `preserveHashes` | `false` | Keep hash fragments as part of a page's identity, for documentation sites that route with hash URLs (see [Hash Route Behavior](#hash-route-behavior)). |

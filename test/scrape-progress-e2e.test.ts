@@ -96,10 +96,11 @@ describe("Scrape progress counters E2E", () => {
 
       const job = await h.scrape({ maxPages: 3 });
 
-      expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(job.status).toBe(PipelineJobStatus.FAILED);
+      expect(job.failure?.code).toBe("INCOMPLETE");
       // Root, hit1 and hit2 exhaust the budget of three, so the crawl stops
       // there and never asks for the last miss.
-      expect(await h.storedUrls()).toEqual(["/", "/hit1", "/hit2"].map(site.url));
+      expect(await h.storedUrls()).toEqual([]);
       expect(site.wasRequested("/miss3")).toBe(false);
       // The two misses before it were processed without consuming the budget,
       // and the denominator tracked that work rather than staying at maxPages.
@@ -219,21 +220,21 @@ describe("Scrape progress counters E2E", () => {
 
       expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
       expect(h.events.map((e) => e.outcome)).toEqual([
-        PageOutcome.Unchanged,
+        PageOutcome.Stored,
         PageOutcome.Unchanged,
         PageOutcome.Unchanged,
       ]);
       expect(lastEvent()).toMatchObject({
         pagesScraped: 3,
         totalPages: 3,
-        pagesIndexed: 0,
+        pagesIndexed: 1,
       });
-      // Zero, not unknown: a refresh that indexed nothing still reports a count.
-      expect(refresh.progressPagesIndexed).toBe(0);
+      // The entry is fetched again for discovery; other pages retain their validators.
+      expect(refresh.progressPagesIndexed).toBe(1);
       expect((await jobInfo(refresh.id)).progress).toMatchObject({
         pages: 3,
         totalPages: 3,
-        pagesIndexed: 0,
+        pagesIndexed: 1,
       });
     });
 
@@ -250,19 +251,20 @@ describe("Scrape progress counters E2E", () => {
         .page("/edited", leafPage("Edited", "Revised text."), { etag: '"edited-v2"' });
       const refresh = await h.refresh();
 
-      expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(refresh.failure?.code).toBe("SHRINKAGE");
+      expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
       expect(h.outcomeOf(site.url("/same"))).toBe(PageOutcome.Unchanged);
       expect(h.outcomeOf(site.url("/gone"))).toBe(PageOutcome.Absent);
       expect(h.outcomeOf(site.url("/edited"))).toBe(PageOutcome.Stored);
-      // Four stored pages, four outcomes; only the edited page indexed anew.
+      // Four outcomes; the entry is fetched again and the edited page is new.
       expect(lastEvent()).toMatchObject({
         pagesScraped: 4,
         totalPages: 4,
-        pagesIndexed: 1,
+        pagesIndexed: 2,
       });
       expect(refresh.progressPages).toBe(4);
       expect(refresh.progressMaxPages).toBe(4);
-      expect(refresh.progressPagesIndexed).toBe(1);
+      expect(refresh.progressPagesIndexed).toBe(2);
     });
   });
 });

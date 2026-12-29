@@ -118,7 +118,9 @@ describe("Version resolution end-to-end", () => {
           );
           break;
       }
-      return (await pipeline.getJob(jobId))?.version ?? null;
+      const label = (await pipeline.getJob(jobId))?.version ?? null;
+      await pipeline.cancelJob(jobId);
+      return label;
     };
 
     const ENTRY_POINTS = ["scrapeTool", "refreshTool", "trpc", "pipeline"] as const;
@@ -155,7 +157,7 @@ describe("Version resolution end-to-end", () => {
       }
 
       // Unpublished managed jobs stay out of the searchable version list.
-      const rows = (await docService.getVersionsByStatus([VersionStatus.QUEUED])).filter((row) => row.library_name === library);
+      const rows = (await docService.getVersionsByStatus([VersionStatus.CANCELLED])).filter((row) => row.library_name === library);
       expect(rows.map((row) => row.name)).toEqual(["1.0.0"]);
     });
 
@@ -188,7 +190,7 @@ describe("Version resolution end-to-end", () => {
 
       // ScrapeTool used to coerce "1.20" to "1.20.0", merging the two buckets.
       expect(partial).not.toBe(full);
-      const rows = (await docService.getVersionsByStatus([VersionStatus.QUEUED])).filter((row) => row.library_name === library);
+      const rows = (await docService.getVersionsByStatus([VersionStatus.CANCELLED])).filter((row) => row.library_name === library);
       expect(rows.map((row) => row.name).sort()).toEqual(["1.20", "1.20.0"]);
     });
   });

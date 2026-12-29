@@ -10,6 +10,7 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { EventBusService } from "../src/events";
 import { ScrapeMode } from "../src/scraper/types";
@@ -196,7 +197,7 @@ describe("CLI E2E", () => {
     // Two CLI processes; generous for CI runners, which are several times slower
   }, 60000);
 
-  it("prints a warning instead of success when a scrape stores no documents", async () => {
+  it("fails instead of reporting success when a scrape stores no documents", async () => {
     // Resolved, because on macOS the temp directory sits behind a symlink and
     // the file access policy does not follow symlinks by default.
     const storePath = realpathSync(mkdtempSync(path.join(tmpdir(), "cli-e2e-empty-")));
@@ -209,16 +210,15 @@ describe("CLI E2E", () => {
       const result = await runCli([
         "scrape",
         "inbox",
-        `file://${inbox}`,
+        pathToFileURL(inbox).href,
         "--store-path",
         storePath,
         "--config",
         configPath,
       ]);
 
-      expect(result.code).toBe(0);
-      expect(result.stdout).toContain("No documents were stored for inbox");
-      expect(result.stdout).toContain("`**/test/**`");
+      expect(result.code).toBe(1);
+      expect(`${result.stdout}${result.stderr}`).toContain("An empty update cannot replace published documentation");
       expect(result.stdout).not.toContain("Successfully scraped");
     } finally {
       rmSync(storePath, { recursive: true, force: true });
@@ -227,7 +227,10 @@ describe("CLI E2E", () => {
 
   describe("when Chromium cannot start", () => {
     // Every launch fails at once, without needing a real browser.
-    const brokenChromium = { PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: "/nonexistent/chromium" };
+    const brokenChromium = {
+      PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: "/nonexistent/chromium",
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1",
+    };
     let storePath: string;
     let configPath: string;
 
@@ -262,7 +265,7 @@ describe("CLI E2E", () => {
       const result = await scrape("Rendered", ScrapeMode.Playwright);
 
       expect(result.code, result.stdout).toBe(1);
-      expect(result.stderr).toContain(`Playwright could not render ${fixtureUrl}`);
+      expect(result.stderr).toContain(`Playwright failed to render ${fixtureUrl}`);
     }, 60_000);
 
     it("indexes the page as fetched in an auto scrape", async () => {
@@ -441,12 +444,12 @@ describe("CLI E2E", () => {
     }, 60_000);
 
     it("fails a remote scrape with the reason the worker reports", async () => {
-      const missingUrl = `file://${path.join(projectRoot, "test", "fixtures", "missing.html")}`;
+      const missingUrl = pathToFileURL(path.join(projectRoot, "test", "fixtures", "missing.html")).href;
 
       const result = await scrape("Missing", { serverUrl: workerUrl }, missingUrl);
 
       expect(result.code).not.toBe(0);
-      expect(`${result.stdout}${result.stderr}`).toContain(`Root page not found: ${missingUrl}`);
+      expect(`${result.stdout}${result.stderr}`).toContain("Source entry was not found.");
     }, 60_000);
 
     it("removes a version a worker is scraping, cancelling the job first", async () => {
@@ -487,9 +490,8 @@ describe("CLI E2E", () => {
       }
     }, 60_000);
 
-    it("shows only its own job while the worker runs another client's", async () => {
-      // Fast enough that the other job reports while this client's job runs
-      const site = await startSlowSite(50);
+    it("shows only its own job while queued behind another client's", async () => {
+      const site = await startSlowSite(100, 30);
       const { api, close } = createApiClient(workerUrl, { subscriptions: false });
       let otherJobId: string | undefined;
       const pagesOfOther = async () =>
@@ -504,7 +506,7 @@ describe("CLI E2E", () => {
         expect(result.code, output).toBe(0);
         // The other job reported progress all through this client's run
         expect(await pagesOfOther()).toBeGreaterThan(pagesBefore);
-        expect((await api.getJob.query({ id: otherJobId }))?.status).toBe("running");
+        expect((await api.getJob.query({ id: otherJobId }))?.status).toBe("completed");
         expect(progressLines(output)).toEqual([
           "🚀 Scraping Mine...",
           "📄 Scraping Mine: 1/1 pages",
@@ -578,7 +580,13 @@ describe("CLI E2E", () => {
         expect(remote.code, remote.stderr).toBe(0);
         expect(local.code, local.stderr).toBe(0);
         expect(remote.stdout).toContain(shows);
-        expect(remote.stdout).toBe(local.stdout);
+        if (args[0] === "search") {
+          // Each search records its own query time, while content and batch stay identical.
+          const withoutQueryTime = (output: string) => JSON.parse(output, (key, value) => key === "queriedAt" ? null : value);
+          expect(withoutQueryTime(remote.stdout)).toEqual(withoutQueryTime(local.stdout));
+        } else {
+          expect(remote.stdout).toBe(local.stdout);
+        }
       }, 60_000);
 
       it("refresh shows the same progress and summary", async () => {

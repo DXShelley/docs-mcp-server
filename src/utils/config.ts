@@ -233,7 +233,7 @@ export const DEFAULT_CONFIG = {
   scraper: {
     maxPages: 1000,
     maxDepth: 3,
-    maxConcurrency: 3,
+    maxConcurrency: 1,
     // How often a pipeline marks its unfinished jobs alive in the store. A
     // server starting on the same store treats a job as interrupted only after
     // four intervals without a mark.

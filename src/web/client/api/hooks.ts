@@ -17,7 +17,12 @@ export function useListLibraries() {
 
 /** Lists pipeline jobs, optionally filtered by status. */
 export function useGetJobs(input?: RouterInputs["getJobs"]) {
-  return trpc.getJobs.useQuery(input);
+  return trpc.getJobs.useQuery(input, { refetchInterval: 10_000 });
+}
+
+/** Reads a bounded timeline page only while its details are open. */
+export function useJobHistory(id: string, after: number) {
+  return trpc.getJobHistory.useQuery({ id, after }, { refetchInterval: 10_000 });
 }
 
 /**
@@ -36,6 +41,16 @@ export function useEnqueueScrapeJob() {
 /** Enqueues a refresh job for an already-indexed library version. */
 export function useEnqueueRefreshJob() {
   return trpc.enqueueRefreshJob.useMutation();
+}
+
+/** Sets the exact version's policy or explicitly resumes automatic updates. */
+export function useConfigureRefresh() {
+  return trpc.configureRefresh.useMutation();
+}
+
+/** Approves the exact candidate fingerprint displayed to an operator. */
+export function useApproveCollection() {
+  return trpc.approveCollection.useMutation();
 }
 
 /** Cancels a running or queued pipeline job. */

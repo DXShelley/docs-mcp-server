@@ -1,4 +1,7 @@
-import { existsSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, statfsSync, statSync } from "node:fs";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { Database as DatabaseType } from "better-sqlite3";
 import * as sqliteVec from "sqlite-vec";
 import {
@@ -14,6 +17,7 @@ import { logger } from "../utils/logger";
 import { MimeTypeUtils } from "../utils/mimeTypeUtils";
 import { compareVersionsDescending } from "../utils/version";
 import { applyMigrations, assertMigrationsApplied } from "./applyMigrations";
+import { type ChunkReader, snapshotReader } from "./assembly/snapshotReader";
 import {
   type CollectionLease,
   CollectionLeaseError,
@@ -26,6 +30,7 @@ import {
   parseMetadataArray,
   type SearchConfig,
   searchVersionContent,
+  searchVersionContentSync,
 } from "./documentSearch";
 import type { EmbeddingModelConfig } from "./embeddings/EmbeddingConfig";
 import {
@@ -42,7 +47,9 @@ import {
   StoreError,
   VersionAlreadyExistsError,
 } from "./errors";
+import { JobProgressStore } from "./JobProgressStore";
 import { openDatabase } from "./openDatabase";
+import { RefreshStore } from "./RefreshStore";
 import {
   getActivityHistory as queryActivityHistory,
   listVersionChunks as queryVersionChunks,
@@ -58,6 +65,7 @@ import type {
   ListVersionChunksOptions,
   ListVersionChunksResult,
   PageListItem,
+  RefreshStatus,
   ResolvedVersion,
   StoredScraperOptions,
   VersionChunkStats,
@@ -123,6 +131,11 @@ interface PageIdRow {
 export class DocumentStore {
   /** Durable collection state shares the document connection and its publication transaction. */
   readonly collections: CollectionStore;
+  /** Freshness shares the same atomic publication boundary. */
+  readonly refresh: RefreshStore;
+  /** Presentation history shares the connection, with independent retention. */
+  readonly jobProgress: JobProgressStore;
+  private lastResourceCheck = 0;
   private readonly config: AppConfig;
   private readonly dbPath: string;
   private readonly db: DatabaseType;
@@ -187,6 +200,8 @@ export class DocumentStore {
     // itself refuses any write, so a code path that still writes fails loudly.
     this.db = openDatabase(dbPath, this.readOnly ? { readonly: true } : {});
     this.collections = new CollectionStore(this.db);
+    this.jobProgress = new JobProgressStore(this.db);
+    this.refresh = new RefreshStore(this.db);
     this.vectorIndex = new VectorIndex(this.db, appConfig, { readOnly: this.readOnly });
   }
 
@@ -485,6 +500,39 @@ export class DocumentStore {
         assertMigrationsApplied(this.db);
         this.configureReadOnlyConnection();
       } else {
+        if (
+          this.dbPath !== ":memory:" &&
+          this.db
+            .prepare("SELECT 1 FROM sqlite_master WHERE name = '_schema_migrations'")
+            .get() &&
+          !this.db
+            .prepare(
+              "SELECT 1 FROM _schema_migrations WHERE id = '022-add-refresh-reliability.sql'",
+            )
+            .get()
+        ) {
+          const disk = statfsSync(path.dirname(this.dbPath));
+          const backupBytes =
+            Number(this.db.pragma("page_count", { simple: true })) *
+            Number(this.db.pragma("page_size", { simple: true }));
+          if (disk.bavail * disk.bsize < 5 * 1024 ** 3 + backupBytes)
+            throw new StoreError(
+              "Insufficient free disk space for the pre-migration backup; migration was not started.",
+            );
+          const backupPath = `${this.dbPath}.pre-refresh-${Date.now()}.bak`;
+          await this.db.backup(backupPath);
+          const backup = openDatabase(backupPath, { readonly: true });
+          try {
+            sqliteVec.load(backup);
+            if (backup.pragma("quick_check", { simple: true }) !== "ok")
+              throw new StoreError("Pre-migration backup failed its consistency check.");
+          } finally {
+            backup.close();
+          }
+          logger.info(
+            "✅ Verified a consistent backup before refresh metadata migration.",
+          );
+        }
         await applyMigrations(this.db, {
           maxRetries: this.config.db.migrationMaxRetries,
           retryDelayMs: this.config.db.migrationRetryDelayMs,
@@ -727,10 +775,6 @@ export class DocumentStore {
       // Insert-or-ignore; inside the IMMEDIATE transaction, an insert that
       // changed nothing means the version already exists.
       const inserted = this.statements.insertVersion.run(libraryRow.id, storedVersion);
-      if (inserted.changes === 0 && policy === "reject-version") {
-        throw new VersionAlreadyExistsError(libraryRow.displayName, label);
-      }
-
       const versionIdRow = this.statements.resolveVersionId.get(
         libraryRow.id,
         storedVersion,
@@ -740,6 +784,29 @@ export class DocumentStore {
           `Failed to resolve version_id for library: ${quoteName(library)}, version: ${quoteName(version)}`,
         );
       }
+      const active = this.collections
+        .listByVersion(versionIdRow.id)
+        .find((job) => ["queued", "running"].includes(job.status));
+      if (active && options?.collection) {
+        if (
+          active.state.request.sourceUrl === options.collection.request.sourceUrl &&
+          active.state.refresh === options.collection.refresh &&
+          active.state.append === options.collection.append &&
+          isDeepStrictEqual(
+            active.state.scraperOptions,
+            options.collection.scraperOptions,
+          )
+        )
+          return {
+            versionId: versionIdRow.id,
+            library: libraryRow.displayName,
+            activeJobId: active.id,
+          };
+        throw new VersionAlreadyExistsError(libraryRow.displayName, label);
+      }
+      if (inserted.changes === 0 && policy === "reject-version")
+        throw new VersionAlreadyExistsError(libraryRow.displayName, label);
+      if (options?.collection) this.assertUpdateResources();
       // Claim rejection above must not cancel the work it conflicts with.
       if (options?.markQueued || options?.collection)
         for (const job of this.collections.listByVersion(versionIdRow.id)) {
@@ -1215,6 +1282,10 @@ export class DocumentStore {
    */
   resetStagedVersion(lease: CollectionLease, snapshot = false): void {
     this.collections.transaction(lease, (job) => {
+      this.collections.save(lease, {
+        quality: undefined,
+        approvedFingerprint: undefined,
+      });
       this.db.prepare("DELETE FROM collection_pages WHERE job_id = ?").run(job.id);
       if (!snapshot) return;
       this.db
@@ -1255,6 +1326,7 @@ export class DocumentStore {
     page: CollectionPage,
     previousPageId?: number,
   ): void {
+    this.assertUpdateResources();
     this.collections.transaction(lease, (job) => {
       const current = this.db
         .prepare(
@@ -1375,17 +1447,108 @@ export class DocumentStore {
       : "fts";
   }
 
+  /** @param publicationBytes Extra transaction space estimated before publication. @returns Nothing if disk and candidate budgets allow updating. */
+  assertUpdateResources(publicationBytes = 0): void {
+    if (!publicationBytes && Date.now() - this.lastResourceCheck < 1000) return;
+    const row = this.db
+      .prepare(`SELECT COALESCE(SUM(length(CAST(content AS BLOB)) + length(metadata) + COALESCE(length(embedding), 0) + 128), 0) AS bytes
+      FROM collection_chunks`)
+      .get() as { bytes: number };
+    if (row.bytes >= 10 * 1024 ** 3)
+      throw new CollectionError({
+        code: "RESOURCE_LIMIT",
+        stage: "import",
+        retryable: true,
+        message:
+          "Candidate storage exceeds the 10 GiB soft budget; published documentation is unchanged.",
+      });
+    if (this.dbPath !== ":memory:") {
+      const disk = statfsSync(path.dirname(this.dbPath));
+      if (disk.bavail * disk.bsize < 5 * 1024 ** 3 + publicationBytes)
+        throw new CollectionError({
+          code: "RESOURCE_LIMIT",
+          stage: "import",
+          retryable: true,
+          message:
+            "Insufficient free disk space for a safe update; published documentation is unchanged.",
+        });
+    }
+    this.lastResourceCheck = Date.now();
+  }
+
+  private contentMetrics(
+    jobId: string | null,
+    versionId: number,
+  ): { pages: number; chars: number; digest: string; bytes: number } {
+    const staged = jobId !== null;
+    const rows = this.db
+      .prepare(`SELECT p.url, p.content_url, p.title, p.depth, p.content_type, p.source_content_type,
+      c.content, c.metadata, c.sort_order, c.embedding
+      FROM ${staged ? "collection_pages" : "pages"} p LEFT JOIN ${staged ? "collection_chunks" : "documents"} c ON c.page_id = p.id
+      WHERE p.${staged ? "job_id" : "version_id"} = ? ORDER BY p.url, c.sort_order`)
+      .iterate(staged ? jobId : versionId);
+    const hash = createHash("sha256");
+    let pages = 0;
+    let chars = 0;
+    let bytes = 0;
+    let previousUrl: string | undefined;
+    for (const value of rows) {
+      const row = value as {
+        url: string;
+        content: string | null;
+        embedding: Buffer | null;
+      };
+      const { embedding, ...body } = row;
+      hash.update(JSON.stringify(body));
+      if (embedding) hash.update(embedding);
+      if (row.content?.trim()) {
+        if (previousUrl !== row.url) pages++;
+        previousUrl = row.url;
+        for (const _character of row.content) chars++;
+      }
+      bytes += Buffer.byteLength(row.content ?? "") + (embedding?.length ?? 0) + 512;
+    }
+    return { pages, chars, digest: hash.digest("hex"), bytes };
+  }
+
+  /** @param lease Current indexed candidate. @returns Immutable assessment token required by one-time approval. */
+  assessStagedVersion(lease: CollectionLease): NonNullable<CollectionState["quality"]> {
+    return this.collections.transaction(lease, (job) => {
+      if (job.versionId === null) throw new CollectionLeaseError();
+      const candidate = this.contentMetrics(job.id, job.versionId);
+      const previous = this.contentMetrics(null, job.versionId);
+      const quality = {
+        fingerprint: createHash("sha256")
+          .update(
+            `${job.id}:${this.refresh.get(job.versionId).batchId}:${candidate.digest}`,
+          )
+          .digest("hex"),
+        pages: candidate.pages,
+        chars: candidate.chars,
+        previousPages: previous.pages,
+        previousChars: previous.chars,
+        blocked:
+          candidate.pages * 100 < previous.pages * 80 ||
+          candidate.chars * 100 < previous.chars * 70,
+      };
+      this.collections.save(lease, { quality });
+      return quality;
+    });
+  }
+
   /**
    * Indexes one staged page at a time using the existing embedding rules and durable checkpoints.
    * @param lease Current execution token, rechecked after every external request.
    * @param signal Stops before the next page or checkpoint; completed pages survive restart.
    * @param onProgress Reports each committed local indexing checkpoint.
+   * @param onActivity Reports actual indexing and embedding boundaries.
    * @returns Resolves when every staged page is ready for publication.
    */
   async prepareStagedVersion(
     lease: CollectionLease,
     signal: AbortSignal,
     onProgress?: () => Promise<void>,
+    onActivity?: (action: string, source: string) => void,
   ): Promise<void> {
     const identity = this.collectionIndexIdentity();
     this.collections.transaction(lease, (job) => {
@@ -1436,9 +1599,11 @@ export class DocumentStore {
             page.url,
             page.title,
             chunks.filter((chunk) => chunk.content.length > 0),
+            (action) => onActivity?.(action, page.url),
           )
         : [];
       signal.throwIfAborted();
+      onActivity?.("Writing staged index", page.url);
       this.collections.transaction(lease, () => {
         if (identity !== this.collectionIndexIdentity()) {
           throw new StoreError(
@@ -1504,20 +1669,16 @@ export class DocumentStore {
       const completion = manifest?.summary ?? job.state.completion;
       if (
         completion?.failures.length !== 0 ||
-        !["queue-exhausted", "max-pages"].includes(completion.reason) ||
+        completion.reason !== "queue-exhausted" ||
         (manifest && manifest.result !== "complete")
       ) {
         throw new StoreError("Cannot publish an incomplete collection.");
       }
-      const hasPublishedContent = this.db
-        .prepare(`SELECT 1 FROM documents d JOIN pages p ON p.id = d.page_id
-          WHERE p.version_id = ? AND length(trim(d.content)) > 0 LIMIT 1`)
-        .get(job.versionId);
       const hasStagedContent = this.db
         .prepare(`SELECT 1 FROM collection_chunks c JOIN collection_pages p ON p.id = c.page_id
           WHERE p.job_id = ? AND length(trim(c.content)) > 0 LIMIT 1`)
         .get(job.id);
-      if (hasPublishedContent && !hasStagedContent) {
+      if (!hasStagedContent) {
         throw new CollectionError({
           code: "EMPTY_COLLECTION",
           stage: "import",
@@ -1526,6 +1687,13 @@ export class DocumentStore {
             "An empty update cannot replace published documentation. The previous index remains searchable; remove the version explicitly to delete it.",
         });
       }
+      if (
+        Math.min(
+          job.state.candidateExpiresAt ?? job.createdAt + 7 * 86400_000,
+          artifact?.expiresAt ?? Infinity,
+        ) <= Date.now()
+      )
+        throw new StoreError("Candidate expired. Refresh again before publishing.");
       if (artifact && artifact.expiresAt <= Date.now()) {
         throw new CollectionError({
           code: "ARTIFACT_EXPIRED",
@@ -1571,21 +1739,54 @@ export class DocumentStore {
       ) {
         throw new StoreError("Collection contains missing or incompatible embeddings.");
       }
-      this.statements.deleteDocumentsByVersionId.run(job.versionId);
-      this.statements.deletePagesByVersionId.run(job.versionId);
-      this.db
-        .prepare(`INSERT INTO pages
+      const candidate = this.contentMetrics(job.id, job.versionId);
+      const baseline = this.contentMetrics(null, job.versionId);
+      const fingerprint = createHash("sha256")
+        .update(
+          `${job.id}:${this.refresh.get(job.versionId).batchId}:${candidate.digest}`,
+        )
+        .digest("hex");
+      if (
+        (candidate.pages * 100 < baseline.pages * 80 ||
+          candidate.chars * 100 < baseline.chars * 70) &&
+        job.state.approvedFingerprint !== fingerprint
+      )
+        throw new CollectionError({
+          code: "SHRINKAGE",
+          stage: "import",
+          retryable: true,
+          message:
+            "Candidate lost more than 20% of nonempty pages or 30% of body characters. Published documentation is unchanged; inspect and approve this exact candidate or refresh the source again.",
+        });
+      this.assertUpdateResources((candidate.bytes + baseline.bytes) * 4);
+      const unchanged =
+        candidate.digest === baseline.digest &&
+        this.getStoredSource(job.versionId) === job.state.request.sourceUrl;
+      if (!unchanged) {
+        this.statements.deleteDocumentsByVersionId.run(job.versionId);
+        this.statements.deletePagesByVersionId.run(job.versionId);
+        this.db
+          .prepare(`INSERT INTO pages
         (version_id, url, title, depth, source_content_type, content_type, etag, last_modified, content_url)
         SELECT ?, url, title, depth, source_content_type, content_type, etag, last_modified, content_url
         FROM collection_pages WHERE job_id = ?`)
-        .run(job.versionId, job.id);
-      this.db
-        .prepare(`INSERT INTO documents(page_id, content, metadata, sort_order, embedding)
+          .run(job.versionId, job.id);
+        this.db
+          .prepare(`INSERT INTO documents(page_id, content, metadata, sort_order, embedding)
         SELECT published.id, c.content, c.metadata, c.sort_order, c.embedding
         FROM collection_pages staged JOIN collection_chunks c ON c.page_id = staged.id
         JOIN pages published ON published.version_id = ? AND published.url = staged.url
         WHERE staged.job_id = ?`)
-        .run(job.versionId, job.id);
+          .run(job.versionId, job.id);
+      }
+      if (unchanged) {
+        this.db
+          .prepare(`UPDATE pages SET
+          etag = staged.etag, last_modified = staged.last_modified
+          FROM collection_pages staged
+          WHERE pages.version_id = ? AND staged.job_id = ? AND pages.url = staged.url`)
+          .run(job.versionId, job.id);
+      }
       this.db
         .prepare(`UPDATE versions SET source_url = ?, scraper_options = ?, status = 'completed',
         error_message = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`)
@@ -1595,6 +1796,11 @@ export class DocumentStore {
           job.versionId,
         );
       const now = Date.now();
+      this.db
+        .prepare(`UPDATE version_refresh SET batch_id = CASE WHEN ? THEN batch_id ELSE ? END,
+        published_at = CASE WHEN ? THEN published_at ELSE ? END, verified_at = ?,
+        last_error = NULL, retry_count = 0, next_attempt_at = NULL WHERE version_id = ?`)
+        .run(Number(unchanged), job.id, Number(unchanged), now, now, job.versionId);
       this.db
         .prepare(`UPDATE collection_jobs SET status = 'completed', published_at = ?,
         finished_at = ?, updated_at = ?, state = ?, owner = NULL, lease_until = NULL,
@@ -1609,6 +1815,14 @@ export class DocumentStore {
       this.db.prepare("DELETE FROM collection_pages WHERE job_id = ?").run(job.id);
       return "published";
     });
+  }
+
+  private getStoredSource(versionId: number): string | null {
+    return (
+      this.db.prepare("SELECT source_url FROM versions WHERE id = ?").get(versionId) as {
+        source_url: string | null;
+      }
+    ).source_url;
   }
 
   /**
@@ -2221,30 +2435,42 @@ export class DocumentStore {
     library: string,
     version: string,
     options: { contains?: string; limit?: number; offset?: number },
-  ): Promise<{ total: number; pages: PageListItem[] }> {
+  ): Promise<{ total: number; pages: PageListItem[]; freshness?: RefreshStatus }> {
     try {
-      const filter = options.contains ? "AND p.url LIKE '%' || ? || '%' ESCAPE '\\'" : "";
-      const params: unknown[] = [
-        normalizeLibraryName(library),
-        normalizeVersionLabel(version),
-        ...(options.contains ? [escapeLikePattern(options.contains)] : []),
-      ];
-      const from = `FROM pages p
+      return this.db.transaction(() => {
+        const filter = options.contains
+          ? "AND p.url LIKE '%' || ? || '%' ESCAPE '\\'"
+          : "";
+        const params: unknown[] = [
+          normalizeLibraryName(library),
+          normalizeVersionLabel(version),
+          ...(options.contains ? [escapeLikePattern(options.contains)] : []),
+        ];
+        const from = `FROM pages p
         JOIN versions v ON p.version_id = v.id
         JOIN libraries l ON v.library_id = l.id
         WHERE l.name = ? AND COALESCE(v.name, '') = ? ${filter}`;
 
-      const { total } = this.db
-        .prepare(`SELECT COUNT(*) AS total ${from}`)
-        .get(...params) as { total: number };
-      const pages = this.db
-        .prepare(
-          `SELECT p.url, p.title, p.depth ${from}
+        const { total } = this.db
+          .prepare(`SELECT COUNT(*) AS total ${from}`)
+          .get(...params) as { total: number };
+        const pages = this.db
+          .prepare(
+            `SELECT p.url, p.title, p.depth ${from}
            ORDER BY p.depth ASC NULLS LAST, p.url ASC
            LIMIT ? OFFSET ?`,
-        )
-        .all(...params, options.limit ?? -1, options.offset ?? 0) as PageListItem[];
-      return { total, pages };
+          )
+          .all(...params, options.limit ?? -1, options.offset ?? 0) as PageListItem[];
+        const target = this.statements.getVersionId.get(
+          normalizeLibraryName(library),
+          normalizeVersionLabel(version),
+        ) as { id: number } | undefined;
+        return {
+          total,
+          pages,
+          freshness: target ? this.refresh.get(target.id) : undefined,
+        };
+      })();
     } catch (error) {
       throw new ConnectionError("Failed to list pages", error);
     }
@@ -2377,6 +2603,68 @@ export class DocumentStore {
         error,
       );
     }
+  }
+
+  /**
+   * Captures hits, matched-page context and publication metadata after external embedding completes.
+   * @param library Resolved library name.
+   * @param version Exact version bucket.
+   * @param query Search text.
+   * @param limit Maximum hits.
+   * @returns An immutable assembly reader and the publication used by the query.
+   */
+  async captureSearch(
+    library: string,
+    version: string,
+    query: string,
+    limit: number,
+  ): Promise<{
+    hits: (DbPageChunk & DbChunkRank)[];
+    reader: ChunkReader;
+    freshness?: RefreshStatus;
+    searchMode: "hybrid" | "fts" | "fts-fallback";
+  }> {
+    let embedding: number[] | null = null;
+    let searchMode: "hybrid" | "fts" | "fts-fallback" = "fts";
+    if (this.vectorIndex.isEnabled && query.trim()) {
+      try {
+        embedding = await this.vectorIndex.embedQuery(query);
+        searchMode = "hybrid";
+      } catch {
+        searchMode = "fts-fallback";
+        logger.warn("⚠️ Query embedding unavailable; using full-text search.");
+      }
+    }
+    return this.db.transaction(() => {
+      const target = this.statements.getVersionId.get(
+        normalizeLibraryName(library),
+        normalizeVersionLabel(version),
+      ) as { id: number; library_id: number } | undefined;
+      if (!target)
+        return { hits: [], reader: snapshotReader([]), freshness: undefined, searchMode };
+      const hits = query.trim()
+        ? searchVersionContentSync(
+            this.db,
+            {
+              libraryId: target.library_id,
+              versionId: target.id,
+              query,
+              limit,
+              searchConfig: this.searchConfig,
+            },
+            embedding,
+          )
+        : [];
+      const chunks = [...new Set(hits.map((hit) => hit.url))].flatMap((url) =>
+        this.readChunksByUrl(library, version, url),
+      );
+      return {
+        hits,
+        reader: snapshotReader(chunks),
+        freshness: this.refresh.get(target.id),
+        searchMode,
+      };
+    })();
   }
 
   /**
@@ -2577,6 +2865,10 @@ export class DocumentStore {
     version: string,
     url: string,
   ): Promise<DbPageChunk[]> {
+    return this.readChunksByUrl(library, version, url);
+  }
+
+  private readChunksByUrl(library: string, version: string, url: string): DbPageChunk[] {
     try {
       const normalizedVersion = normalizeVersionLabel(version);
       const stmt = this.db.prepare(
@@ -2598,6 +2890,30 @@ export class DocumentStore {
     } catch (error) {
       throw new ConnectionError(`Failed to fetch documents by URL ${url}`, error);
     }
+  }
+
+  /** @param library Resolved library. @param version Exact version. @param url Resolved page URL. @returns Page and metadata from one read view. */
+  capturePage(library: string, version: string, url: string) {
+    return this.db.transaction(() => {
+      const target = this.statements.getVersionId.get(
+        normalizeLibraryName(library),
+        normalizeVersionLabel(version),
+      ) as { id: number } | undefined;
+      if (!target)
+        throw new StoreError(
+          "Published page reference no longer exists. List pages again.",
+        );
+      const chunks = this.readChunksByUrl(library, version, url);
+      if (
+        !this.db
+          .prepare("SELECT 1 FROM pages WHERE version_id = ? AND url = ?")
+          .get(target.id, url)
+      )
+        throw new StoreError(
+          "Published page reference no longer exists. List pages again.",
+        );
+      return { chunks, freshness: this.refresh.get(target.id) };
+    })();
   }
 
   /**

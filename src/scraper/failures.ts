@@ -27,6 +27,9 @@ export interface CollectionFailure {
     | "ARTIFACT_INVALID"
     | "ARTIFACT_EXPIRED"
     | "EMPTY_COLLECTION"
+    | "SHRINKAGE"
+    | "INCOMPLETE"
+    | "RESOURCE_LIMIT"
     | "EMBEDDING"
     | "INDEX"
     | "UNKNOWN";
@@ -108,7 +111,7 @@ export function classifySourceFailure(error: unknown): CollectionFailure {
         return source(
           "RATE_LIMITED",
           "Source rate limited collection; retry later.",
-          false,
+          true,
           status,
         );
       if (status === 401)
@@ -119,6 +122,13 @@ export function classifySourceFailure(error: unknown): CollectionFailure {
         return source("CHALLENGE", "Source returned a bot challenge.", false, status);
       if (status === 403)
         return source("PUBLIC_FORBIDDEN", "Public source denied access.", false, status);
+      if (status >= 500)
+        return source(
+          "UNKNOWN",
+          "Source returned a temporary server error.",
+          true,
+          status,
+        );
     }
     if (typeof current !== "object") break;
     const code = "code" in current ? current.code : undefined;

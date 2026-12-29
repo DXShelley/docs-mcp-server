@@ -136,12 +136,13 @@ describe("Managed collection recovery", () => {
     expect(runner.requests).toHaveLength(1);
   });
 
-  it("allows two database connections to resume only one executor", async () => {
+  it("rejects a second worker while allowing its connection to read the first worker's job", async () => {
     const id = await checkpoint("dispatch_pending");
     const second = await connect();
     const firstManager = manager();
     const secondManager = manager("fail", second);
-    await Promise.all([firstManager.start(), secondManager.start()]);
+    await firstManager.start();
+    await expect(secondManager.start()).rejects.toThrow("Another collection worker owns this store");
     await firstManager.waitForJobCompletion(id);
     expect((await secondManager.getJob(id))?.status).toBe("completed");
     expect(runner.requests).toHaveLength(1);
@@ -170,7 +171,7 @@ describe("Managed collection recovery", () => {
     const id = await checkpoint("waiting_github");
     const lease = service.collections.acquire(id, "publisher", 60_000);
     if (!lease) throw new Error("Expected lease");
-    service.stageCollectionPage(lease, { url: "https://recovery.example.com/docs", title: "Ready", depth: 0, sourceContentType: "text/markdown", contentType: "text/markdown", etag: null, lastModified: null, chunks: [] });
+    service.stageCollectionPage(lease, { url: "https://recovery.example.com/docs", title: "Ready", depth: 0, sourceContentType: "text/markdown", contentType: "text/markdown", etag: null, lastModified: null, chunks: [{ content: "Ready documentation", types: ["text"], section: { level: 0, path: [] } }] });
     service.collections.save(lease, { completion: { reason: "queue-exhausted", outcomes: { empty: 1 }, failures: [] } });
     await service.prepareStagedVersion(lease, signal());
     if (first === "cancel") {
@@ -330,6 +331,7 @@ describe("Interrupted jobs on a shared store", () => {
     worker.process.kill("SIGKILL");
     await exited;
     expect((await crashedVersion())?.status).toBe("running");
+    await sleep(interruptedAfterMs(JOB_HEARTBEAT_MS) + 100);
   }
 
   /** Waits until the next server has marked the crashed version failed. */
@@ -338,7 +340,7 @@ describe("Interrupted jobs on a shared store", () => {
       async () =>
         expect(await crashedVersion()).toMatchObject({
           status: "failed",
-          errorMessage: "Job interrupted",
+          errorMessage: expect.stringContaining("Job interrupted"),
         }),
       { timeout: 30_000, interval: 200 },
     );
@@ -350,7 +352,7 @@ describe("Interrupted jobs on a shared store", () => {
       allowPrivateNetworks: true,
       jobHeartbeatMs: JOB_HEARTBEAT_MS,
     });
-    site = await startSlowSite(300);
+    site = await startSlowSite(300, 3);
   });
 
   afterEach(async () => {
@@ -427,7 +429,7 @@ describe("Interrupted jobs on a shared store", () => {
     try {
       const jobId = await startRunningSlowJob(api, hangingSite.url, "busy", "1.0");
 
-      processes.push((await startWeb(storePath, configPath)).process);
+      processes.push((await startWeb(storePath, configPath, ["--server-url", worker.url])).process);
       // Past the bound after which web decides on the version it found running
       await sleep(interruptedAfterMs(JOB_HEARTBEAT_MS) + 1000);
 

@@ -1,0 +1,19 @@
+{
+  "timestamp": "2026-12-28T10:23:57.297Z",
+  "browser": "158.0.8127.88",
+  "passed": [
+    "MCP search publication metadata",
+    "MCP policy configuration",
+    "MCP empty-page and pagination metadata",
+    "MCP rejects wrong approval fingerprint",
+    "MCP sees next complete batch",
+    "policy tracking persisted",
+    "explicit resume clears pause",
+    "shrinkage retains batch",
+    "exact approval changes batch",
+    "mobile approval no horizontal overflow",
+    "mobile no horizontal overflow",
+    "no page errors"
+  ],
+  "errors": []
+}

@@ -39,6 +39,23 @@ export function createRefreshCommand(cli: Argv) {
           description: "Override the stored hash-route setting for this refresh job",
           alias: "preserveHashes",
         })
+        .option("mode", {
+          choices: ["manual", "tracking", "fixed"] as const,
+          description: "Set the exact version's automatic refresh policy",
+        })
+        .option("resume", {
+          type: "boolean",
+          description: "Explicitly resume paused automatic refresh",
+        })
+        .option("approve-job", {
+          type: "string",
+          description: "Approve one SHRINKAGE candidate by job ID",
+          alias: "approveJob",
+        })
+        .option("fingerprint", {
+          type: "string",
+          description: "Exact candidate fingerprint from get_job_info",
+        })
         .option("embedding-model", {
           type: "string",
           description:
@@ -111,11 +128,17 @@ export function createRefreshCommand(cli: Argv) {
           library,
           version,
           preserveHashes: argv.preserveHashes as boolean | undefined,
+          mode: argv.mode as "manual" | "tracking" | "fixed" | undefined,
+          resume: argv.resume as boolean | undefined,
+          approveJobId: argv.approveJob as string | undefined,
+          fingerprint: argv.fingerprint as string | undefined,
           waitForCompletion: true, // Always wait for completion in CLI
         });
 
         if ("pagesRefreshed" in result) {
           renderTextOutput(`Successfully refreshed ${result.pagesRefreshed} pages`);
+        } else if ("freshness" in result) {
+          renderTextOutput(JSON.stringify(result.freshness, null, 2));
         } else {
           renderTextOutput(`Refresh job started with ID: ${result.jobId}`);
         }

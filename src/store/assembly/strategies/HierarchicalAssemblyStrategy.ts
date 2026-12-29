@@ -1,8 +1,8 @@
 import type { AppConfig } from "../../../utils/config";
 import { logger } from "../../../utils/logger";
 import { MimeTypeUtils } from "../../../utils/mimeTypeUtils";
-import type { DocumentStore } from "../../DocumentStore";
 import type { DbPageChunk } from "../../types";
+import type { ChunkReader } from "../snapshotReader";
 import type { ContentAssemblyStrategy } from "../types";
 
 /** Positions of a run of chunks in a page, from `start` up to but not including `end`. */
@@ -100,7 +100,7 @@ export class HierarchicalAssemblyStrategy implements ContentAssemblyStrategy {
     library: string,
     version: string,
     initialChunks: DbPageChunk[],
-    documentStore: DocumentStore,
+    documentStore: ChunkReader,
   ): Promise<DbPageChunk[]> {
     if (initialChunks.length === 0) {
       return [];
@@ -547,7 +547,7 @@ export class HierarchicalAssemblyStrategy implements ContentAssemblyStrategy {
     library: string,
     version: string,
     initialChunks: DbPageChunk[],
-    documentStore: DocumentStore,
+    documentStore: ChunkReader,
   ): Promise<DbPageChunk[]> {
     const chunkIds = new Set<string>();
 

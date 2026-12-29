@@ -44,6 +44,7 @@ export class ListJobsTool {
     const simplifiedJobs: JobInfo[] = jobs.map((job: PipelineJob): JobInfo => {
       return {
         id: job.id,
+        activity: job.activity,
         library: job.library,
         version: job.version,
         status: job.status,

@@ -1,5 +1,5 @@
-import type { DocumentStore } from "../DocumentStore";
 import type { DbPageChunk } from "../types";
+import type { ChunkReader } from "./snapshotReader";
 
 /**
  * Strategy interface for content-type-aware search result assembly.
@@ -29,7 +29,7 @@ export interface ContentAssemblyStrategy {
     library: string,
     version: string,
     initialChunks: DbPageChunk[],
-    documentStore: DocumentStore,
+    documentStore: ChunkReader,
   ): Promise<DbPageChunk[]>;
 
   /**

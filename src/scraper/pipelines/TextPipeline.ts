@@ -75,6 +75,7 @@ export class TextPipeline extends BasePipeline {
     await this.executeMiddlewareStack(this.middleware, context);
 
     // Split the content using TextDocumentSplitter with size optimization
+    options.onActivity?.("Splitting content", rawContent.source);
     const chunks = await this.splitter.splitText(context.content, rawContent.mimeType);
 
     return {

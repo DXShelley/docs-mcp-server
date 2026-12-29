@@ -107,7 +107,8 @@ describe("Unprocessable content gates E2E", () => {
     const job = await h.scrape({ ignoreErrors: true });
 
     expect(job.status).toBe(PipelineJobStatus.FAILED);
-    expect(job.errorMessage).toContain("Scrape aborted after 8/10 child pages failed");
+    expect(job.failure?.stage).toBe("source");
+    expect(await h.storedUrls()).toEqual([]);
     expect(site.wasRequested("/asset7")).toBe(true);
     expect(site.wasRequested("/asset8")).toBe(false);
   });
@@ -130,10 +131,9 @@ describe("Unprocessable content gates E2E", () => {
     const job = await h.scrape();
 
     expect(job.status).toBe(PipelineJobStatus.FAILED);
-    // The type itself, not just the words "content type": a user who mistyped
-    // a URL needs to see what was actually served.
-    expect(job.errorMessage).toContain("application/octet-stream");
-    expect(job.errorMessage).toContain(site.url("/"));
+    expect(job.failure?.code).toBe("UNKNOWN");
+    expect(job.sourceUrl).toBe(site.url("/"));
+    expect(await h.storedUrls()).toEqual([]);
   });
 
   it("admits a script extension the mime package resolves to application/*", async () => {

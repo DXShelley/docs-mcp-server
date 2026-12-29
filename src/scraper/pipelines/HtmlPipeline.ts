@@ -116,6 +116,7 @@ export class HtmlPipeline extends BasePipeline {
     await this.executeMiddlewareStack(middleware, context);
 
     // Split the content using SemanticMarkdownSplitter (HTML is converted to markdown by middleware)
+    options.onActivity?.("Splitting content", rawContent.source);
     const chunks = await this.greedySplitter.splitText(
       typeof context.content === "string" ? context.content : "",
     );

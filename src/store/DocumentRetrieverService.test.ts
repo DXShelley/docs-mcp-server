@@ -237,9 +237,12 @@ describe("DocumentRetrieverService", () => {
 
     it("merges hits on one page that lie within maxChunkDistance and splits the others", async () => {
       // maxChunkDistance is 3: Section 0 and 2 are 2 apart, Section 2 and 8 are 6 apart
-      vi.spyOn(store, "findByContent").mockResolvedValue(
-        await hits({ "Section 0": 0.8, "Section 2": 0.9, "Section 8": 0.7 }),
-      );
+      vi.spyOn(store, "captureSearch").mockResolvedValue({
+        hits: await hits({ "Section 0": 0.8, "Section 2": 0.9, "Section 8": 0.7 }),
+        reader: store,
+        freshness: undefined,
+        searchMode: "fts",
+      });
 
       const results = await service.search(LIBRARY, VERSION, "section");
 
@@ -253,9 +256,12 @@ describe("DocumentRetrieverService", () => {
     it("should sort final results by score", async () => {
       // Section 8 is split from Section 0, so its page yields a weak result
       // ahead of the other page's in page order.
-      vi.spyOn(store, "findByContent").mockResolvedValue(
-        await hits({ "Section 0": 0.5, "Section 8": 0.9, "Other 0": 0.7 }),
-      );
+      vi.spyOn(store, "captureSearch").mockResolvedValue({
+        hits: await hits({ "Section 0": 0.5, "Section 8": 0.9, "Other 0": 0.7 }),
+        reader: store,
+        freshness: undefined,
+        searchMode: "fts",
+      });
 
       const results = await service.search(LIBRARY, VERSION, "section");
 

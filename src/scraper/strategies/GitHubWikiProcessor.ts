@@ -98,6 +98,7 @@ export class GitHubWikiProcessor {
           // Use fetch mode for consistent behavior
           const wikiOptions = { ...options, scrapeMode: ScrapeMode.Fetch };
 
+          options.onActivity?.("Parsing content", rawContent.source);
           processed = await pipeline.process(rawContent, wikiOptions, this.httpFetcher);
           break;
         }

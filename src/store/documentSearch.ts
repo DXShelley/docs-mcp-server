@@ -284,8 +284,7 @@ export async function searchVersionContent(
   db: DatabaseType,
   params: SearchVersionParams,
 ): Promise<(DbPageChunk & DbChunkRank)[]> {
-  const { libraryId, versionId, query, limit, searchConfig, embedQuery } = params;
-  const ftsQuery = escapeFtsQuery(query);
+  const { query, embedQuery } = params;
 
   let embedding: number[] | null = null;
   if (embedQuery) {
@@ -297,6 +296,24 @@ export async function searchVersionContent(
       );
     }
   }
+
+  return searchVersionContentSync(db, params, embedding);
+}
+
+/**
+ * Searches synchronously after query embedding, so hits and context can share a short SQLite snapshot.
+ * @param db Open store connection.
+ * @param params Resolved search parameters.
+ * @param embedding Query vector, or null for full-text search.
+ * @returns Ranked chunks from the caller's current read view.
+ */
+export function searchVersionContentSync(
+  db: DatabaseType,
+  params: SearchVersionParams,
+  embedding: number[] | null,
+): (DbPageChunk & DbChunkRank)[] {
+  const { libraryId, versionId, query, limit, searchConfig } = params;
+  const ftsQuery = escapeFtsQuery(query);
 
   if (embedding !== null) {
     const overfetchLimit = Math.max(1, limit * searchConfig.overfetchFactor);

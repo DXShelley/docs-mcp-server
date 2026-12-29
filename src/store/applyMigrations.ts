@@ -279,8 +279,12 @@ export async function applyMigrations(
       logger.debug("Database schema is up to date");
     }
 
-    // Return the count of applied migrations so we know if VACUUM is needed
-    return appliedCount;
+    // Metadata-only freshness migration leaves the existing content pages intact.
+    return pendingMigrations.some(
+      (filename) => filename !== "022-add-refresh-reliability.sql",
+    )
+      ? appliedCount
+      : 0;
   });
 
   let retries = 0;
@@ -305,7 +309,7 @@ export async function applyMigrations(
           // Don't fail the migration process if vacuum fails
         }
       } else {
-        logger.debug("Skipping VACUUM - no migrations were applied");
+        logger.debug("Skipping VACUUM - no content migration was applied");
       }
 
       break; // Success

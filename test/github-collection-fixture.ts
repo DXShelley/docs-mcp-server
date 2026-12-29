@@ -84,6 +84,11 @@ export async function mockCollectionRunner(onDispatch?: (request: CollectionRequ
       const run = runs.get(id);
       return run ? HttpResponse.json(runResponse(id, run)) : new HttpResponse(null, { status: 404 });
     }),
+    http.get(`${api}/actions/runs/:id/attempts/1/jobs`, ({ params }) => {
+      const run = runs.get(Number(params.id));
+      const names = ["Set up job", "Check out source", "Set up Node.js", "Install dependencies", "Build application", "Prepare browser", "Write request data", "Collect on GitHub runner", "Upload collection result"];
+      return HttpResponse.json({ jobs: run ? [{ name: "collect", started_at: run.completedAt, steps: names.map((name, index) => ({ name, number: index + 1, status: "completed", conclusion: "success", started_at: run.completedAt, completed_at: run.completedAt })) }] : [] });
+    }),
     http.get(`${api}/actions/runs/:id/artifacts`, ({ params }) => {
       const id = Number(params.id);
       const run = runs.get(id);

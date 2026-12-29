@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { readlinkSync } from "node:fs";
+import { hostname } from "node:os";
 import type { Database } from "better-sqlite3";
 import type {
   CollectionManifest,
@@ -7,6 +10,47 @@ import type {
 import type { CollectionFailure, ScrapeCompletion } from "../scraper/failures";
 import { StoreError } from "./errors";
 import type { VersionScraperOptions } from "./types";
+
+function processNamespace(): string | null {
+  if (process.platform !== "linux") return process.platform;
+  try {
+    return readlinkSync("/proc/self/ns/pid");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Creates an opaque worker identity with its local process scope for crash recovery.
+ * @returns A unique identity including the host, process namespace and PID.
+ */
+export function createCollectionWorkerIdentity(): string {
+  return JSON.stringify([hostname(), processNamespace(), process.pid, randomUUID()]);
+}
+
+function workerHasExited(owner: string): boolean {
+  try {
+    const identity: unknown = JSON.parse(owner);
+    if (
+      !Array.isArray(identity) ||
+      identity.length !== 4 ||
+      identity[0] !== hostname() ||
+      identity[1] === null ||
+      identity[1] !== processNamespace() ||
+      !Number.isSafeInteger(identity[2]) ||
+      identity[2] <= 0
+    )
+      return false;
+    try {
+      process.kill(identity[2], 0);
+    } catch (error) {
+      return error instanceof Error && "code" in error && error.code === "ESRCH";
+    }
+  } catch {
+    // Legacy identities and unknown process scopes wait for normal lease expiry.
+  }
+  return false;
+}
 
 /** An execution token; every managed write checks all three fields and its expiry. */
 export interface CollectionLease {
@@ -45,6 +89,18 @@ export interface CollectionArtifact {
 
 /** Serializable checkpoints; local-only options stay private and never enter a remote request. */
 export interface CollectionState {
+  /** Automatic executions retain their original start deadline through takeover. */
+  automatic?: boolean;
+  candidateExpiresAt?: number;
+  quality?: {
+    fingerprint: string;
+    pages: number;
+    chars: number;
+    previousPages: number;
+    previousChars: number;
+    blocked: boolean;
+  };
+  approvedFingerprint?: string;
   request: CollectionRequest;
   github?: { repository: string; ref: string };
   scraperOptions: VersionScraperOptions;
@@ -132,7 +188,18 @@ export class CollectionStore {
     this.db
       .prepare(`INSERT INTO collection_jobs(id, version_id, status, state, created_at, updated_at)
       VALUES (?, ?, 'queued', ?, ?, ?)`)
-      .run(state.request.jobId, versionId, JSON.stringify(state), now, now);
+      .run(
+        state.request.jobId,
+        versionId,
+        JSON.stringify({ candidateExpiresAt: now + 7 * 86400_000, ...state }),
+        now,
+        now,
+      );
+    this.db
+      .prepare(`DELETE FROM collection_pages WHERE job_id IN
+      (SELECT id FROM collection_jobs WHERE version_id = ? AND id != ? AND status NOT IN ('queued', 'running')
+       AND (owner IS NULL OR lease_until <= ?))`)
+      .run(versionId, state.request.jobId, now);
     return this.required(state.request.jobId);
   }
 
@@ -201,6 +268,9 @@ export class CollectionStore {
   /** @param lease Current execution. @returns Its record, or throws before any stale write. */
   assertLease(lease: CollectionLease): CollectionJobRecord {
     const job = this.required(lease.jobId);
+    const worker = this.db
+      .prepare("SELECT owner, lease_until FROM collection_worker WHERE id = 1")
+      .get() as { owner: string; lease_until: number } | undefined;
     if (
       job.owner !== lease.owner ||
       job.revision !== lease.revision ||
@@ -208,7 +278,8 @@ export class CollectionStore {
       job.leaseUntil <= Date.now() ||
       job.versionId === null ||
       job.cancelRequestedAt !== null ||
-      !["queued", "running"].includes(job.status)
+      !["queued", "running"].includes(job.status) ||
+      (worker && (worker.owner !== lease.owner || worker.lease_until <= Date.now()))
     )
       throw new CollectionLeaseError();
     return job;
@@ -339,7 +410,110 @@ export class CollectionStore {
     return this.db
       .prepare(`DELETE FROM collection_pages WHERE job_id IN (
       SELECT id FROM collection_jobs WHERE status NOT IN ('queued', 'running')
-      AND (status != 'failed' OR COALESCE(json_extract(state, '$.artifact.expiresAt'), 0) <= ?))`)
-      .run(Date.now()).changes;
+      AND (owner IS NULL OR lease_until <= ?)
+      AND (status != 'failed' OR
+        MIN(COALESCE(json_extract(state, '$.artifact.expiresAt'), 9223372036854775807),
+            COALESCE(json_extract(state, '$.candidateExpiresAt'), created_at + 604800000)) <= ?
+        OR EXISTS (SELECT 1 FROM collection_jobs newer WHERE newer.version_id = collection_jobs.version_id
+          AND (newer.created_at > collection_jobs.created_at OR
+            (newer.created_at = collection_jobs.created_at AND newer.rowid > collection_jobs.rowid)))))`)
+      .run(Date.now(), Date.now()).changes;
+  }
+
+  /** @param owner Unique manager identity. @param durationMs Worker lease duration. @returns Whether this is the sole collection worker. */
+  claimWorker(owner: string, durationMs: number): boolean {
+    const current = this.db
+      .prepare("SELECT owner FROM collection_worker WHERE id = 1")
+      .get() as { owner: string } | undefined;
+    const exitedOwner =
+      current && current.owner !== owner && workerHasExited(current.owner)
+        ? current.owner
+        : null;
+    return (
+      this.db
+        .prepare(`INSERT INTO collection_worker(id, owner, lease_until) VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, lease_until = excluded.lease_until
+        WHERE collection_worker.owner = excluded.owner OR collection_worker.lease_until <= ?
+          OR collection_worker.owner = ?`)
+        .run(owner, Date.now() + durationMs, Date.now(), exitedOwner).changes === 1
+    );
+  }
+
+  /** @param owner Stopped manager's identity; other owners cannot be released. */
+  releaseWorker(owner: string): void {
+    this.db.prepare("DELETE FROM collection_worker WHERE owner = ?").run(owner);
+  }
+
+  /** @param id Failed candidate. @param fingerprint Exact quality assessment approved by the operator. @returns Requeued candidate. */
+  approve(id: string, fingerprint: string): CollectionJobRecord {
+    return this.db
+      .transaction(() => {
+        const job = this.required(id);
+        if (
+          job.status !== "failed" ||
+          job.versionId === null ||
+          job.cancelRequestedAt !== null ||
+          job.state.failure?.code !== "SHRINKAGE" ||
+          job.state.quality?.fingerprint !== fingerprint ||
+          Math.min(
+            job.state.candidateExpiresAt ?? job.createdAt + 7 * 86400_000,
+            job.state.artifact?.expiresAt ?? Infinity,
+          ) <= Date.now() ||
+          !this.db.prepare("SELECT 1 FROM collection_pages WHERE job_id = ?").get(id) ||
+          this.listByVersion(job.versionId)[0]?.id !== id
+        )
+          throw new StoreError(
+            "Candidate changed, expired, or cannot be approved. Refresh and inspect it again.",
+          );
+        this.db
+          .prepare(`UPDATE collection_jobs SET status = 'queued', owner = NULL, lease_until = NULL, started_at = NULL,
+        state = ?, revision = revision + 1, finished_at = NULL, updated_at = ? WHERE id = ?`)
+          .run(
+            JSON.stringify({
+              ...job.state,
+              automatic: false,
+              approvedFingerprint: fingerprint,
+              phase: "publishing",
+            }),
+            Date.now(),
+            id,
+          );
+        return this.required(id);
+      })
+      .immediate();
+  }
+
+  /** @param id Failed import with reusable local checkpoints. @param automatic Whether this is an automatic task retry. @returns Whether it was requeued. */
+  retryImport(id: string, automatic: boolean): boolean {
+    return this.db
+      .transaction(() => {
+        const job = this.get(id);
+        if (
+          job?.status !== "failed" ||
+          !job.state.staged ||
+          job.cancelRequestedAt !== null ||
+          [
+            "SHRINKAGE",
+            "EMPTY_COLLECTION",
+            "ARTIFACT_EXPIRED",
+            "ARTIFACT_INVALID",
+          ].includes(job.state.failure?.code ?? "") ||
+          Math.min(
+            job.state.candidateExpiresAt ?? job.createdAt + 7 * 86400_000,
+            job.state.artifact?.expiresAt ?? Infinity,
+          ) <= Date.now()
+        )
+          return false;
+        this.db
+          .prepare(`UPDATE collection_jobs SET status = 'queued', started_at = NULL, finished_at = NULL,
+        state = ?, owner = NULL, lease_until = NULL, revision = revision + 1, updated_at = ? WHERE id = ?`)
+          .run(
+            JSON.stringify({ ...job.state, automatic, approvedFingerprint: undefined }),
+            Date.now(),
+            id,
+          );
+        return true;
+      })
+      .immediate();
   }
 }

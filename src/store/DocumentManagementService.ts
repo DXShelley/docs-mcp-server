@@ -113,6 +113,8 @@ export class DocumentManagementService {
   private readonly documentRetriever: DocumentRetrieverService;
   private readonly pipelines: ContentPipeline[];
   private readonly eventBus: EventBusService;
+  private onQuery: ((library: string, version: string) => void) | undefined;
+  private readonly readOnly: boolean;
 
   /**
    * Creates the service over the store in `appConfig.app.storePath`.
@@ -127,6 +129,7 @@ export class DocumentManagementService {
     options: { readOnly?: boolean } = {},
   ) {
     this.appConfig = appConfig;
+    this.readOnly = options.readOnly ?? false;
     this.eventBus = eventBus;
     const storePath = this.appConfig.app.storePath;
     if (!storePath) {
@@ -180,6 +183,43 @@ export class DocumentManagementService {
     return this.store.collections;
   }
 
+  /** Returns the presentation history store without exposing execution credentials. */
+  get jobProgress() {
+    return this.store.jobProgress;
+  }
+
+  /** Returns durable scheduling policy on the publication connection. */
+  get refresh() {
+    return this.store.refresh;
+  }
+
+  /** @param observer Worker callback; never awaited by a query. */
+  setQueryObserver(observer?: (library: string, version: string) => void): void {
+    this.onQuery = observer;
+  }
+
+  private async noteQuery(library: string, version: string): Promise<void> {
+    const target = await this.store.findVersion(library, version);
+    if (target && !this.readOnly) this.refresh.queried(target.versionId);
+    this.onQuery?.(library, version);
+  }
+
+  /** @param ref Exact published target. @returns Its durable freshness state. */
+  async getRefreshStatus(ref: VersionRef) {
+    const target = await this.requireVersion(ref);
+    return this.refresh.get(target.versionId);
+  }
+
+  /** @returns Nothing if safe disk and staging budgets allow updating. */
+  assertUpdateResources(): void {
+    this.store.assertUpdateResources();
+  }
+
+  /** @param lease Indexed candidate. @returns Its exact quality assessment. */
+  assessStagedVersion(lease: CollectionLease) {
+    return this.store.assessStagedVersion(lease);
+  }
+
   /** @param lease Current execution. @param snapshot Copy published pages for conditional refresh. */
   resetStagedVersion(lease: CollectionLease, snapshot = false): void {
     this.store.resetStagedVersion(lease, snapshot);
@@ -209,13 +249,14 @@ export class DocumentManagementService {
     this.store.deleteStagedPage(lease, pageId);
   }
 
-  /** Indexes staged pages with durable checkpoints. @param lease Current execution. @param signal Cancellation signal. @param onProgress Reports committed indexing progress. @returns Resolves after all page checkpoints. */
+  /** Indexes staged pages with durable checkpoints. @param lease Current execution. @param signal Cancellation signal. @param onProgress Reports committed indexing progress. @param onActivity Reports indexing actions. @returns Resolves after all page checkpoints. */
   async prepareStagedVersion(
     lease: CollectionLease,
     signal: AbortSignal,
     onProgress?: () => Promise<void>,
+    onActivity?: (action: string, source: string) => void,
   ): Promise<void> {
-    await this.store.prepareStagedVersion(lease, signal, onProgress);
+    await this.store.prepareStagedVersion(lease, signal, onProgress, onActivity);
   }
 
   /**
@@ -407,6 +448,7 @@ export class DocumentManagementService {
           const scraperOptions = await this.store.getScraperOptions(v.versionId);
           return {
             id: v.versionId,
+            freshness: this.refresh.get(v.versionId),
             ref: { library, version: v.version },
             status: v.status as VersionStatus,
             errorMessage: v.errorMessage,
@@ -1071,7 +1113,25 @@ export class DocumentManagementService {
     limit = 5,
   ): Promise<StoreSearchResult[]> {
     const normalizedVersion = normalizeVersionLabel(version);
+    await this.noteQuery(library, normalizedVersion);
     return this.documentRetriever.search(library, normalizedVersion, query, limit);
+  }
+
+  /** @param library Resolved library. @param version Exact bucket. @param query Search text. @param limit Hit limit. @returns Content and publication metadata from one snapshot. */
+  async searchPublished(
+    library: string,
+    version: string | null | undefined,
+    query: string,
+    limit = 5,
+  ) {
+    const normalizedVersion = normalizeVersionLabel(version);
+    await this.noteQuery(library, normalizedVersion);
+    return this.documentRetriever.searchWithMetadata(
+      library,
+      normalizedVersion,
+      query,
+      limit,
+    );
   }
 
   /**
@@ -1098,7 +1158,8 @@ export class DocumentManagementService {
   ): Promise<PageContentResult> {
     const resolved = await this.resolvePageVersion(library, version);
     const url = await this.findPageUrl(resolved.library, resolved.version, pathOrUrl);
-    const chunks = await this.store.findChunksByUrl(library, resolved.version, url);
+    await this.noteQuery(library, resolved.version);
+    const { chunks, freshness } = this.store.capturePage(library, resolved.version, url);
     const contentType = chunks[0]?.content_type ?? null;
     const strategy = createContentAssemblyStrategy(contentType, this.appConfig);
 
@@ -1119,6 +1180,8 @@ export class DocumentManagementService {
 
     return {
       url,
+      batchId: freshness.batchId,
+      freshness,
       title: chunks[0]?.title ?? null,
       contentType,
       content: strategy.assembleContent(window),
@@ -1144,14 +1207,21 @@ export class DocumentManagementService {
     const resolved = await this.resolvePageVersion(library, version);
     const limit = options.limit ?? 50;
     const offset = options.offset ?? 0;
-    const { total, pages } = await this.store.listPages(library, resolved.version, {
-      contains: options.contains,
-      limit,
-      offset,
-    });
+    await this.noteQuery(library, resolved.version);
+    const { total, pages, freshness } = await this.store.listPages(
+      library,
+      resolved.version,
+      {
+        contains: options.contains,
+        limit,
+        offset,
+      },
+    );
     return {
       library: resolved.library,
       version: resolved.version,
+      batchId: freshness?.batchId,
+      freshness,
       total,
       pages,
       limit,

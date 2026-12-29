@@ -62,7 +62,7 @@ describe("Local archive E2E", () => {
     expect(hits.map((hit) => hit.url)).toContain(memberUrl("archive.zip", "html.html"));
   });
 
-  it("completes a crawl that starts at an archive served over HTTP", async () => {
+  it("rejects a root archive that produces no readable pages", async () => {
     // The web crawl unpacks a root archive to a temporary file. Its members are
     // `file://` URLs the web strategy cannot read, so they must stay out of the
     // queue however deep the crawl may go.
@@ -72,7 +72,9 @@ describe("Local archive E2E", () => {
 
     const job = await h.scrape({ url: site.url("/docs.zip"), maxDepth: 2 });
 
-    expect(job.status, job.errorMessage ?? undefined).toBe(PipelineJobStatus.COMPLETED);
+    expect(job.status).toBe(PipelineJobStatus.FAILED);
+    expect(job.failure?.code).toBe("EMPTY_COLLECTION");
+    expect(await h.storedUrls()).toEqual([]);
   });
 
   it("ignores a file access bypass that a caller puts in the options", async () => {

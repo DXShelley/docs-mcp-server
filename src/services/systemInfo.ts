@@ -104,7 +104,7 @@ export function buildSystemInfo(
     },
     worker: workerUrl
       ? { mode: "remote", url: workerUrl }
-      : { mode: "embedded", maxConcurrency: appConfig.scraper.maxConcurrency },
+      : { mode: "embedded", maxConcurrency: 1 },
     // The deprecated SSE transport is served only while authentication is off.
     mcp: mcpEnabled
       ? {

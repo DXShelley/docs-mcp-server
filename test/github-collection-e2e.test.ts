@@ -46,6 +46,9 @@ describe("GitHub collection through the shared pipeline", () => {
     expect(job.status).toBe(PipelineJobStatus.COMPLETED);
     expect(await harness.search("succeeds")).not.toHaveLength(0);
     expect(harness.docService.collections.get(job.id)?.publishedAt).not.toBeNull();
+    const events = await harness.pipelineManager.getJobHistory(job.id);
+    expect(events.at(-1)?.action).toBe("Publication committed");
+    expect(events.map(event => event.action)).toContain("Staged index ready");
     expect(requests).toEqual([]);
   });
 
@@ -95,6 +98,8 @@ describe("GitHub collection through the shared pipeline", () => {
     expect(job.status, job.error?.message).toBe(PipelineJobStatus.COMPLETED);
     expect(runner.requests).toHaveLength(1);
     expect(reads).toBeGreaterThanOrEqual(2);
+    const history = await harness.pipelineManager.getJobHistory(job.id);
+    expect(history.map(event => event.action)).toEqual(expect.arrayContaining(["Triggering GitHub workflow", "Workflow trigger confirmed", "Installing dependencies", "Fetching, parsing and splitting on GitHub runner", "Uploading collection artifact", "Downloading and validating collection artifact", "Publication committed"]));
     expect(await harness.search("remotequartz")).not.toHaveLength(0);
     expect(harness.docService.collections.get(job.id)?.publishedAt).not.toBeNull();
   });
@@ -158,11 +163,11 @@ describe("GitHub collection through the shared pipeline", () => {
     { url: "http://127.0.0.1/docs" },
     { url: "https://collection.example.com/docs?token=source-secret" },
     { url: "https://github.com/owner/private" },
-  ])("keeps excluded source modes on the original pipeline: %j", async (options) => {
+  ])("stages excluded remote source modes locally: %j", async (options) => {
     vi.stubEnv("GITHUB_TOKEN", "source-github-secret");
     await harness.pipelineManager.stop();
     const id = await harness.enqueueScrape(options);
-    expect(harness.docService.collections.get(id)).toBeUndefined();
+    expect(harness.docService.collections.get(id)?.state.localOnly).toBe(true);
     expect((await harness.pipelineManager.getJob(id))?.status).toBe(PipelineJobStatus.QUEUED);
   });
 
@@ -181,7 +186,9 @@ describe("GitHub collection through the shared pipeline", () => {
     site.page("/docs/removed", "<h1>Removed</h1><p>Old page.</p>");
     expect((await harness.scrape()).status).toBe(PipelineJobStatus.COMPLETED);
     site.notFound("/docs/removed");
-    expect((await harness.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    const smaller = await harness.refresh();
+    expect(smaller.failure?.code).toBe("SHRINKAGE");
+    expect((await harness.approve(smaller)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(site.requestsTo("/docs/guide.md").at(-1)?.ifNoneMatch).toBe('"markdown"');
     expect(await harness.contentOf(site.url("/docs/guide"))).toContain("Published Markdown");
     expect((await harness.storedPage(site.url("/docs/guide")))?.content_url).toBe(site.url("/docs/guide.md"));
@@ -225,7 +232,7 @@ describe("GitHub collection through the shared pipeline", () => {
     const sourceRequests = site.requests.length;
     const retried = await harness.refresh();
     expect(retried.status, retried.error?.message).toBe(PipelineJobStatus.COMPLETED);
-    expect(retried.id).not.toBe(job.id);
+    expect(retried.id).toBe(job.id);
     expect(site.requests).toHaveLength(sourceRequests);
     expect(runner.requests).toHaveLength(1);
     expect(harness.docService.collections.get(retried.id)?.state.artifact?.runId).toBe(101);

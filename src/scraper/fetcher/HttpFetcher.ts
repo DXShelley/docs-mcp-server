@@ -226,7 +226,12 @@ export class HttpFetcher implements ContentFetcher {
 
           // A throttled retry waits here too, together with every other
           // request to the host.
-          await this.hostBackoff.wait(currentUrl, options?.signal);
+          let waited = false;
+          await this.hostBackoff.wait(currentUrl, options?.signal, () => {
+            waited = true;
+            options?.onActivity?.("Waiting for source rate limit", currentUrl, true);
+          });
+          if (waited) options?.onActivity?.("Retrying source request", currentUrl, false);
           const sentAt = Date.now();
           const response = await axios.get(currentUrl, config);
           this.hostBackoff.recover(currentUrl, sentAt);
@@ -489,7 +494,9 @@ export class HttpFetcher implements ContentFetcher {
           // A throttled request waits out the host's pause at the top of the
           // next attempt instead.
           if (throttleDelayMs === undefined) {
+            options?.onActivity?.("Waiting before source retry", source, true);
             await this.delay(delay);
+            options?.onActivity?.("Retrying source request", source, false);
           }
           continue;
         }

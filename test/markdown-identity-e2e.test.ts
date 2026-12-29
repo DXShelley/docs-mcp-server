@@ -271,7 +271,10 @@ describe("Markdown variant identity E2E", () => {
       .page("/", leafPage("Home", "Home body."), { etag: '"home-v1"' })
       .notFound("/guide.md")
       .notFound("/guide");
-    expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    const candidate = await h.refresh();
+    expect(candidate.failure?.code).toBe("SHRINKAGE");
+    expect(await h.storedUrls()).toContain(GUIDE);
+    expect((await h.approve(candidate)).status).toBe(PipelineJobStatus.COMPLETED);
 
     expect(site.wasRequested("/guide")).toBe(true);
     expect(await h.storedUrls()).toEqual([site.url("/")]);
@@ -309,7 +312,9 @@ describe("Markdown variant identity E2E", () => {
       .page("/guide.md", "# Guide\n\nFresh markdown guide body.", {
         type: "text/markdown",
       });
-    expect((await h.refresh()).status).toBe(PipelineJobStatus.COMPLETED);
+    const candidate = await h.refresh();
+    expect(candidate.failure?.code).toBe("SHRINKAGE");
+    expect((await h.approve(candidate)).status).toBe(PipelineJobStatus.COMPLETED);
 
     // One identity, and the published Markdown is what it holds.
     expect(await h.storedUrls()).toEqual([site.url("/"), GUIDE]);

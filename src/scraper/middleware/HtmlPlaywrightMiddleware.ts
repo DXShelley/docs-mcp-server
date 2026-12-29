@@ -1123,6 +1123,7 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
     try {
       // Outside the deadline: launching has its own timeout, and a browser that
       // finished launching after the deadline would have no owner to close it.
+      context.options.onActivity?.("Rendering page", context.source);
       browser = await this.managedBrowser.get();
       renderedHtml = await withTimeout(
         this.renderPage(browser, context, handles),
@@ -1145,11 +1146,12 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
         logger.error(`❌ Playwright failed to render ${context.source}: ${renderError}`);
         throw new RenderError(context.source, renderError);
       }
-      const optionalTimeout =
+      const optionalRenderFailure =
+        browser === null ||
         renderError instanceof playwrightErrors.TimeoutError ||
         renderError instanceof OperationTimeoutError;
       if (
-        !optionalTimeout ||
+        !optionalRenderFailure ||
         [
           "POLICY",
           "AUTH_REQUIRED",

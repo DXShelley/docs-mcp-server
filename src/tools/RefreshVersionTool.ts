@@ -1,11 +1,15 @@
 import type { IPipeline } from "../pipeline/trpc/interfaces";
-import { normalizeVersionLabel } from "../store/types";
+import { normalizeLibraryName, normalizeVersionLabel } from "../store/types";
 import { logger } from "../utils/logger";
 
 export interface RefreshVersionToolOptions {
   library: string;
   version?: string | null; // Make version optional
   preserveHashes?: boolean;
+  mode?: "manual" | "tracking" | "fixed";
+  resume?: boolean;
+  approveJobId?: string;
+  fingerprint?: string;
   /** If false, returns jobId immediately without waiting. Defaults to true. */
   waitForCompletion?: boolean;
   /** Called with the job's id once it is enqueued, before any waiting. */
@@ -18,7 +22,10 @@ export interface RefreshResult {
 }
 
 /** Return type for RefreshVersionTool.execute */
-export type RefreshExecuteResult = RefreshResult | { jobId: string };
+export type RefreshExecuteResult =
+  | RefreshResult
+  | { jobId: string }
+  | { freshness: import("../store/types").RefreshStatus };
 
 /**
  * Tool for refreshing an existing library version by re-scraping all pages
@@ -48,6 +55,33 @@ export class RefreshVersionTool {
 
     // Normalize pipeline version argument: use null for unversioned to be explicit cross-platform
     const refreshVersion: string | null = internalVersion === "" ? null : internalVersion;
+    if (options.approveJobId) {
+      if (!options.fingerprint)
+        throw new Error(
+          "Approval requires the exact candidate fingerprint from get_job_info.",
+        );
+      const candidate = await pipeline.getJob(options.approveJobId);
+      if (
+        !candidate ||
+        normalizeLibraryName(candidate.library) !== normalizeLibraryName(library) ||
+        normalizeVersionLabel(candidate.version) !== internalVersion
+      )
+        throw new Error("Candidate does not belong to the requested library version.");
+      return {
+        jobId: await pipeline.approveCollection(
+          options.approveJobId,
+          options.fingerprint,
+        ),
+      };
+    }
+    if (options.mode || options.resume)
+      return {
+        freshness: await pipeline.configureRefresh(
+          { library, version: internalVersion },
+          options.mode ?? "tracking",
+          options.resume,
+        ),
+      };
 
     // Enqueue the refresh job using the injected pipeline
     const jobId = await pipeline.enqueueRefreshJob(library, refreshVersion, {

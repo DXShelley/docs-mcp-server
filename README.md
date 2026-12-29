@@ -14,7 +14,9 @@ It is an open-source alternative to Context7, Nia and Ref.Tools.
 - Combines full-text search with optional vector search through OpenAI, Ollama, Gemini, Vertex AI, AWS Bedrock, Azure OpenAI or any OpenAI-compatible server.
 - Runs on your machine and keeps its index in a local SQLite database. Document text goes only to the embedding provider you configure; with a local one, such as Ollama, it stays on your machine. Usage telemetry is on by default; [Telemetry](docs/infrastructure/telemetry.md) lists what it sends and how to turn it off.
 - 可配置 [GitHub runner 采集回退](docs/infrastructure/github-collection.md)：现有 Web UI 或 MCP 发起公开文档采集，本机发生允许回退的来源访问失败时，GitHub-hosted runner 实际抓取、解析和分块；部署机器下载产物、生成索引并原子发布，旧版本持续可检索。
+- [采集任务进度](docs/guides/job-progress.md) 提供持久化动作摘要与关键时间线，覆盖服务器和 GitHub Actions 的交互，供 Web、MCP 和 `jobs` CLI 统一查询。
 - Works with any MCP client, over stdio or Streamable HTTP.
+- [刷新可靠性](docs/guides/refresh-reliability.md)：显式开启自动检查，所有来源通过完整性、非空、索引和缩水检查后整批发布；失败或取消保留已发布内容。
 
 ## Quick Start
 
@@ -71,6 +73,8 @@ Add the server's MCP endpoint, `http://localhost:6280/mcp`, to your client. Most
 ## Command Line
 
 The CLI indexes and searches without a running server, which suits scripts and coding agents. It shares its database with a server on the same machine.
+
+同一数据库只允许一个采集 worker。常驻服务运行时，其他写入入口使用 `--server-url http://127.0.0.1:6280/api` 连接它。新鲜度策略、缩水候选批准和暂停恢复见 [刷新可靠性](docs/guides/refresh-reliability.md)。
 
 ```bash
 # Index documentation

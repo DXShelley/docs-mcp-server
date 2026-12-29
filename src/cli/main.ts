@@ -87,7 +87,7 @@ async function flushOutput(): Promise<void> {
 
 /**
  * Performs cleanup for CLI commands that don't start long-running services.
- * This ensures proper analytics shutdown and process exit to prevent hanging.
+ * This closes telemetry and flushes output before the event loop exits.
  */
 export async function cleanupCliCommand(): Promise<void> {
   if (!isShuttingDown) {
@@ -101,9 +101,7 @@ export async function cleanupCliCommand(): Promise<void> {
 
     await flushOutput();
 
-    // Avoid hanging processes by explicitly exiting, with the exit code a
-    // command sets for a failure it reports itself
-    process.exit();
+    // Let pending HTTP/native handle cleanup finish before Node exits.
   }
 }
 

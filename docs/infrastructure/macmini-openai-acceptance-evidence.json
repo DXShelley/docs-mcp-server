@@ -1,0 +1,90 @@
+{
+  "checkedAt": "2026-12-24T13:23:22.163Z",
+  "verdict": "blocked",
+  "serviceVersion": "4.0.0",
+  "request": {
+    "library": "acceptance-openai-20261224",
+    "version": "smoke-20261224",
+    "url": "https://platform.openai.com/docs/guides/text",
+    "maxPages": 1,
+    "maxDepth": 0
+  },
+  "macmini": {
+    "jobId": "cfee1124-4517-4e13-9864-792ee10fd076",
+    "status": "failed",
+    "startedAt": "2026-12-24T13:14:58.919Z",
+    "finishedAt": "2026-12-24T13:15:10.566Z",
+    "error": "Browser navigation to https://platform.openai.com/docs/guides/text returned status 403",
+    "collectionPhasePresent": false,
+    "matchingGithubRuns": 0
+  },
+  "existingLibraryRegression": true,
+  "independentRunner": {
+    "checkedAt": "2026-12-24T13:20:11.135Z",
+    "purpose": "Independent runner diagnostic; NOT the Mac mini automatic fallback",
+    "runId": 51593007153,
+    "artifactId": 17770996337,
+    "zipBytes": 4502,
+    "zipDigestVerified": true,
+    "protocolValidation": "passed",
+    "manifest": {
+      "schemaVersion": 1,
+      "producerVersion": "3.7.1",
+      "jobId": "a27a82f9-b46c-4e0e-800b-dbb1f8840b17",
+      "attemptId": "9040d604-6c9e-49d5-949f-8db7b367b12b",
+      "library": "diagnostic-openai-runner-only",
+      "version": "smoke-20261224",
+      "sourceUrl": "https://platform.openai.com/docs/guides/text",
+      "requestFingerprint": "b080f5ed444ab1e30b5ae3694ae83aac16381db93a5f6860c98d7459877d5500",
+      "runId": 51593007153,
+      "runAttempt": 1,
+      "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+      "startedAt": "2026-12-24T13:18:14.778Z",
+      "completedAt": "2026-12-24T13:18:22.443Z",
+      "result": "complete",
+      "summary": {
+        "rejections": [
+          {
+            "count": 33,
+            "rejection": {
+              "check": "scope",
+              "scope": "subpages"
+            }
+          },
+          {
+            "count": 12,
+            "rejection": {
+              "check": "llms-companion"
+            }
+          }
+        ],
+        "reason": "max-pages",
+        "outcomes": {
+          "stored": 1
+        },
+        "failures": []
+      },
+      "payload": {
+        "file": "pages.ndjson",
+        "bytes": 10287,
+        "records": 1,
+        "sha256": "6d1582b45aef94b3316f6a4b74f3a05a678e58759893b15871313e06c20bcfb2"
+      }
+    },
+    "pages": [
+      {
+        "url": "https://developers.openai.com/api/docs/guides/text",
+        "title": "Text generation | OpenAI API",
+        "chunks": 6,
+        "characters": 9146
+      }
+    ],
+    "contentChecks": {
+      "technicalDocumentation": true,
+      "responsesApi": true
+    }
+  },
+  "automaticImportAndPublication": "not reached",
+  "suspectedCause": "GitHub collection settings not effective in the running service; actual remote config not inspected",
+  "report": "docs/infrastructure/macmini-openai-acceptance-20261224.md"
+}

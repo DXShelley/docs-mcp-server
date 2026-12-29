@@ -15,6 +15,7 @@ import { createConfigCommand } from "./commands/config";
 import { createDefaultAction } from "./commands/default";
 import { createFetchUrlCommand } from "./commands/fetchUrl";
 import { createFindVersionCommand } from "./commands/findVersion";
+import { createJobsCommand } from "./commands/jobs";
 import { createListCommand } from "./commands/list";
 import { createMcpCommand } from "./commands/mcp";
 import { createRefreshCommand } from "./commands/refresh";
@@ -47,6 +48,7 @@ export const COMMAND_FACTORIES: ReadonlyArray<(cli: Argv) => void> = [
   createFetchUrlCommand,
   createFindVersionCommand,
   createListCommand,
+  createJobsCommand,
   createMcpCommand,
   createRefreshCommand,
   createRemoveCommand,

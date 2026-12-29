@@ -894,6 +894,8 @@ table.tbl {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 .jobc__elapsed {
   font-family: var(--mono);
@@ -1749,13 +1751,15 @@ details.chunk[open] > summary {
   border-left: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   transform: translateX(100%);
-  transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+  visibility: hidden;
+  transition: transform 0.24s cubic-bezier(0.22, 0.61, 0.36, 1), visibility 0.24s;
   z-index: 61;
   display: flex;
   flex-direction: column;
 }
 .drawer.open {
   transform: none;
+  visibility: visible;
 }
 .drawer__head {
   display: flex;
@@ -2036,4 +2040,17 @@ details.chunk[open] > summary {
   .set-grid {
     grid-template-columns: 1fr;
   }
+  .detail-head {
+    flex-wrap: wrap;
+  }
+  .detail-head .detail-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
 }
+.job-activity { padding: 8px 0; font-size: 12px; line-height: 1.6; min-width: 0; }
+.job-activity__source, .job-activity__timeline { overflow-wrap: anywhere; white-space: normal; }
+.job-activity summary { cursor: pointer; color: var(--text-muted); }
+.job-activity__timeline ol { padding-left: 20px; max-height: 360px; overflow-y: auto; }
+.job-activity__timeline li { margin: 8px 0; }

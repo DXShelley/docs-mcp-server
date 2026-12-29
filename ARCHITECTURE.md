@@ -4,7 +4,7 @@
 
 The Documentation MCP Server indexes documentation and makes it searchable for AI coding assistants. It fetches content from websites, GitHub repositories, npm and PyPI packages, and local files and archives. It splits the content into chunks and stores them in SQLite with a full-text index and, when an embedding model is configured, vector embeddings. Search, library management and job control are available over the Model Context Protocol (MCP), the CLI and a web interface.
 
-Each library version is indexed and searched on its own. Indexing runs as asynchronous jobs whose state is stored with the version, so a worker that restarts can pick up the jobs an earlier run left unfinished.
+Each library version is indexed and searched on its own. Indexing runs as asynchronous jobs whose execution state and staging are stored in `collection_jobs`, `collection_pages` and `collection_chunks`. A worker that restarts resumes durable work; `version_refresh` stores publication identity, freshness policy, retry deadlines and pauses.
 
 This document is the overview. The documents under [References](#references) cover each area in depth. [AGENTS.md](AGENTS.md) holds the development workflow, code style, logging and testing conventions.
 
@@ -40,7 +40,7 @@ This document is the overview. The documents under [References](#references) cov
 
 ## GitHub 采集交付
 
-共享 `PipelineManager` 为 HTTP(S) 替换和刷新创建 durable collection。未配置 GitHub、带认证信息或追加采集的任务使用仅本机暂存；追加复制已发布快照，恢复时不将旧页重建为刷新队列。配置 `githubCollection.repository/ref` 及环境专用 `DOCS_MCP_GITHUB_COLLECTION_TOKEN` 后，符合条件的公开来源可使用远程回退。Web、MCP 和远程 worker 转发复用原入口。第一次本机尝试即使用 `CollectionStore` 暂存，完整成功后在同一事务发布正文、FTS、vector、来源设置和 completed 状态。
+共享 `PipelineManager` 为网站、认证来源、本地文件、目录及归档的替换和刷新创建 durable collection。未配置 GitHub、带认证信息或追加采集的任务使用仅本机暂存；追加复制已发布快照，恢复时不将旧页重建为刷新队列。配置 `githubCollection.repository/ref` 及环境专用 `DOCS_MCP_GITHUB_COLLECTION_TOKEN` 后，符合条件的公开来源可使用远程回退。Web、MCP 和远程 worker 转发复用原入口。第一次本机尝试即使用 `CollectionStore` 暂存，完整成功后在同一事务发布正文、FTS、vector、来源设置、批次和 completed 状态。
 
 本机失败汇总仅含允许回退的来源错误时，`GitHubCollectionClient` 调度固定仓库、受保护 tag 上的 `collect-docs.yml`。独立 `collect` 命令在 GitHub-hosted runner 获取、解析和分块，不初始化数据库或 embedding。部署机器校验 collection v1 artifact 与 run 身份，使用现有 `VectorIndex` 索引暂存，再原子发布。它只需要到 GitHub API、artifact 存储和现有 embedding provider 的出站连接。
 
@@ -186,7 +186,9 @@ The pipeline runs jobs asynchronously, persists their state, and reports their p
 
 `PipelineManager` owns the job queue and the concurrency limit. It writes every job state change to the database as it happens (write-through), so the job record in the store is always current and a restarted process can find unfinished jobs. It emits each change on the `EventBus`.
 
-`PipelineWorker` executes one job: it runs the scrape and stores each page's chunks through `DocumentManagementService`. It reports progress to the manager, which turns it into events.
+`collection_worker` 的租约在一个数据库中只允许一个采集 worker；任务与页面并发均为 1，其他入口通过 `--server-url` 转发。确认同一主机及进程命名空间内的持有进程已退出后，可提前接管全局 worker 租约；无法确认时仍等待租约过期。同版本相同配置复用活动任务，不同配置冲突。显式 `tracking` 的版本按查询活跃度每 6 或 24 小时排队，查询先读已发布内容；重试、暂停及两小时执行期限跨重启保留。磁盘准入、候选有效期及一次性批准见 [刷新可靠性](docs/guides/refresh-reliability.md)。
+
+`PipelineWorker` executes one job: it collects into isolated staging, finishes the configured indexes, then publishes the complete version through `DocumentManagementService`. A page limit with work remaining, failed parsing, an empty candidate or missing vectors prevents publication. More than 20% fewer nonempty pages or 30% fewer body characters requires approval of that exact candidate. It reports progress to the manager, which turns it into events.
 
 `PipelineClient` provides the same pipeline interface for a remote worker by calling the worker's API, and keeps no job state of its own. Before its first job it waits briefly for the event stream, so a job that starts at once does not lose its first events. See [Remote Pipeline](docs/concepts/pipeline-architecture.md#remote-pipeline).
 
@@ -251,9 +253,11 @@ Every event names its outcome — stored, unchanged, absent, excluded, empty, sk
 
 ### Storage and Search
 
-The store is one SQLite database. The `libraries`, `versions`, `pages` and `documents` tables form a normalized hierarchy, where `documents` holds the chunks. `documents_fts` (FTS5) and `documents_vec` (sqlite-vec) index the chunks, and triggers keep them in step. The `metadata` table records the active embedding model, so a changed model is detected at startup. A version row is also the job record: it holds the job's status, progress and error, and the scraper options, so a refresh repeats the original scrape. See [Data Storage](docs/concepts/data-storage.md).
+The store is one SQLite database. The `libraries`, `versions`, `pages` and `documents` tables form a normalized hierarchy, where `documents` holds the chunks. `documents_fts` (FTS5) and `documents_vec` (sqlite-vec) index the chunks, and triggers keep them in step. The `metadata` table records the active embedding model, so a changed model is detected at startup. Version rows retain compatible status, progress, errors and published source options; durable execution lives in `collection_jobs`, while `version_refresh` records the publication and scheduling policy. Before migrating existing stores to refresh metadata, the store creates and checks a consistent SQLite backup. See [Data Storage](docs/concepts/data-storage.md).
 
 `DocumentManagementService` manages libraries and versions and resolves version labels. `DocumentStore` runs hybrid search: it fuses full-text and vector results with Reciprocal Rank Fusion, using configurable weights and an overfetch factor, and its full-text query matches the whole phrase as well as the single terms. Without an embedding model, search uses the full-text index alone. `DocumentRetrieverService` expands each hit with the surrounding chunks, using an assembly strategy chosen by content type. See [Search Result Reassembly](docs/concepts/search-result-reassembly.md).
+
+检索先在事务外请求 query embedding，再用短读取事务捕获命中、命中页面的上下文及批次。异步组装通过 `snapshotReader` 读取该快照。一次工具调用不会混合发布前后的内容；独立调用可切换批次，返回批次及新鲜度元数据。查询向量失败明确标记 `fts-fallback`，发布时则要求所配置的向量完整。
 
 ## Interface Implementations
 

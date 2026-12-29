@@ -36,6 +36,7 @@ describe("GetJobInfoTool", () => {
     // Define the mock implementation for the manager instance
     mockManagerInstance = {
       // Mock getJob to return the job if ID matches, otherwise undefined
+      getJobHistory: vi.fn().mockResolvedValue([]),
       getJob: vi.fn().mockImplementation(async (jobId: string) => {
         if (jobId === MOCK_JOB_ID_FOUND) {
           return mockJob;

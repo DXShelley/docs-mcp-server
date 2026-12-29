@@ -1,6 +1,6 @@
 import type { ScraperOptions } from "../../scraper/types";
-import type { ExistingTargetPolicy } from "../../store/types";
-import type { PipelineJob, PipelineJobStatus } from "../types";
+import type { ExistingTargetPolicy, RefreshStatus, VersionRef } from "../../store/types";
+import type { JobActivityEvent, PipelineJob, PipelineJobStatus } from "../types";
 
 /**
  * The tRPC codes the pipeline router gives enqueue errors a caller can act on:
@@ -33,6 +33,12 @@ export interface EnqueueScrapeOptions {
  * Starting and stopping belongs to whoever created the pipeline (see `openBackend`).
  */
 export interface IPipeline {
+  configureRefresh(
+    ref: VersionRef,
+    mode: RefreshStatus["mode"],
+    resume?: boolean,
+  ): Promise<RefreshStatus>;
+  approveCollection(jobId: string, fingerprint: string): Promise<string>;
   /**
    * Enqueues a scrape job.
    * @throws {LibraryAlreadyExistsError | VersionAlreadyExistsError} When the target exists and
@@ -51,6 +57,7 @@ export interface IPipeline {
     options?: Pick<ScraperOptions, "preserveHashes">,
   ): Promise<string>;
   getJob(jobId: string): Promise<PipelineJob | undefined>;
+  getJobHistory(jobId: string, after?: number): Promise<JobActivityEvent[]>;
   getJobs(status?: PipelineJobStatus): Promise<PipelineJob[]>;
   cancelJob(jobId: string): Promise<void>;
   clearCompletedJobs(): Promise<number>;

@@ -60,6 +60,7 @@ export class SourceCodePipeline extends BasePipeline {
     await this.executeMiddlewareStack(this.middleware, context);
 
     // Split the content using CodeContentSplitter
+    options.onActivity?.("Splitting content", rawContent.source);
     const chunks = await this.splitter.splitText(context.content, rawContent.mimeType);
 
     return {

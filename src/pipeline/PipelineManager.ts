@@ -25,6 +25,7 @@ import {
   type CollectionJobRecord,
   CollectionLeaseError,
   type CollectionState,
+  createCollectionWorkerIdentity,
 } from "../store/CollectionStore";
 import { EmbeddingError, formatVersionLabel } from "../store/errors";
 import {
@@ -33,7 +34,9 @@ import {
   msSinceWritten,
   normalizeLibraryName,
   normalizeVersionLabel,
+  type RefreshStatus,
   UPDATED_AT_RESOLUTION_MS,
+  type VersionRef,
   VersionStatus,
 } from "../store/types";
 import { ScraperAccessPolicy } from "../utils/accessPolicy";
@@ -53,7 +56,12 @@ import {
 import { CancellationError, PipelineStateError } from "./errors";
 import { PipelineWorker } from "./PipelineWorker"; // Import the worker
 import type { EnqueueScrapeOptions, IPipeline } from "./trpc/interfaces";
-import type { InternalPipelineJob, InterruptedJobs, PipelineJob } from "./types";
+import type {
+  InternalPipelineJob,
+  InterruptedJobs,
+  JobActivityUpdate,
+  PipelineJob,
+} from "./types";
 import { PipelineJobStatus } from "./types";
 
 /** The states of a job that has ended; in any other, it may still write. */
@@ -106,6 +114,8 @@ export class PipelineManager implements IPipeline {
   private readonly cancellingRuns = new Map<string, Promise<void>>();
   private heartbeatTask: Promise<void> | undefined;
   private lastCollectionCleanup = 0;
+  private readonly workerId = createCollectionWorkerIdentity();
+  private schedulerTask: Promise<void> | undefined;
   /** Marks this manager's unfinished jobs alive while it runs. */
   private heartbeatTimer: NodeJS.Timeout | undefined;
   /** Decides on versions that were alive at start, once they could be silent. */
@@ -119,7 +129,7 @@ export class PipelineManager implements IPipeline {
     this.store = store;
     this.eventBus = eventBus;
     this.appConfig = options.appConfig;
-    this.concurrency = this.appConfig.scraper.maxConcurrency;
+    this.concurrency = 1;
     this.interruptedJobs = options.interruptedJobs;
     const github = this.appConfig.app.readOnly
       ? null
@@ -150,6 +160,7 @@ export class PipelineManager implements IPipeline {
     const { headers: _headers, ...reportedScraperOptions } = job.scraperOptions;
     return {
       id: job.id,
+      activity: this.store.jobProgress.get(job.id)?.activity,
       library: job.library,
       version: job.version || null, // Convert empty string to null for public API
       status: job.status,
@@ -175,12 +186,14 @@ export class PipelineManager implements IPipeline {
     const { state } = record;
     const { headers: _headers, ...reportedScraperOptions } = state.scraperOptions;
     const status = record.status as PipelineJobStatus;
+    const progress = this.jobMap.get(record.id)?.progress;
     return {
       id: record.id,
+      activity: this.store.jobProgress.get(record.id)?.activity,
       library: state.request.library,
       version: state.request.version || null,
       status,
-      progress: null,
+      progress: progress ? { ...progress, result: null } : null,
       error:
         record.status === "failed" && state.failure
           ? { message: state.failure.message }
@@ -209,6 +222,12 @@ export class PipelineManager implements IPipeline {
       attempt: state.attempts.length,
       importProgress: state.importProgress,
       failure: state.failure,
+      quality: state.quality,
+      candidateExpiresAt: Math.min(
+        state.candidateExpiresAt ?? record.createdAt + 7 * 86400_000,
+        state.artifact?.expiresAt ?? Infinity,
+      ),
+      automatic: state.automatic,
       progressPages: state.progress?.pagesScraped ?? 0,
       progressMaxPages: state.progress?.totalPages ?? 0,
       progressPagesIndexed: state.progress?.pagesIndexed ?? null,
@@ -272,6 +291,7 @@ export class PipelineManager implements IPipeline {
       normalizedOptions.scrapeMode = ScrapeMode.Playwright;
     }
 
+    normalizedOptions.maxConcurrency = 1;
     return normalizedOptions;
   }
 
@@ -280,7 +300,6 @@ export class PipelineManager implements IPipeline {
     library: string,
     version: string,
     options: ScraperOptions,
-    protectPublished = false,
   ): Promise<CollectionState | undefined> {
     let url: URL;
     try {
@@ -288,13 +307,14 @@ export class PipelineManager implements IPipeline {
     } catch {
       return undefined;
     }
-    if (!["http:", "https:"].includes(url.protocol)) return undefined;
+    const isHttp = ["http:", "https:"].includes(url.protocol);
     const hasCredentials =
       Boolean(url.username || url.password) ||
       [...url.searchParams.keys()].some((key) =>
         /^(access_token|token|api_key|apikey|password|secret|authorization)$/i.test(key),
       );
     let remoteEligible =
+      isHttp &&
       Boolean(this.githubClient) &&
       !hasCredentials &&
       options.clean !== false &&
@@ -321,7 +341,7 @@ export class PipelineManager implements IPipeline {
         if (classifySourceFailure(error).code === "POLICY") remoteEligible = false;
       }
     }
-    if (!remoteEligible && !protectPublished) return undefined;
+    // Every source uses staging; remote eligibility still excludes local/private inputs.
     const request: CollectionRequest = {
       schemaVersion: 1,
       jobId,
@@ -369,8 +389,23 @@ export class PipelineManager implements IPipeline {
       logger.warn("⚠️  PipelineManager is already running.");
       return;
     }
+    if (this.appConfig.app.readOnly) {
+      this.isRunning = true;
+      return;
+    }
+    if (
+      !this.store.collections.claimWorker(
+        this.workerId,
+        interruptedAfterMs(this.appConfig.scraper.jobHeartbeatMs),
+      )
+    )
+      throw new PipelineStateError(
+        "Another collection worker owns this store. Connect other entrypoints using --server-url.",
+      );
     this.isRunning = true;
-    if (this.appConfig.app.readOnly) return;
+    this.store.setQueryObserver(() => {
+      this.scheduleRefreshes();
+    });
     logger.debug(
       `PipelineManager started with concurrency ${this.concurrency}, interrupted jobs: ${this.interruptedJobs}.`,
     );
@@ -397,6 +432,75 @@ export class PipelineManager implements IPipeline {
     this._processQueue().catch((error) => {
       logger.error(`❌ Error in processQueue during start: ${error}`);
     }); // Start processing any existing jobs
+    if (this.interruptedJobs !== "leave") this.scheduleRefreshes();
+  }
+
+  private scheduleRefreshes(): void {
+    if (
+      this.schedulerTask ||
+      !this.isRunning ||
+      this.interruptedJobs === "leave" ||
+      this.appConfig.app.readOnly
+    )
+      return;
+    this.schedulerTask = (async () => {
+      if (this.unfinishedJobs().length) return;
+      const target = this.store.refresh.due()[0];
+      if (!target) return;
+      try {
+        this.store.assertUpdateResources();
+        await this.enqueueRefreshJob(target.library, target.version, undefined, true);
+      } catch (error) {
+        const failure =
+          error instanceof CollectionError
+            ? error.failure
+            : {
+                code: "INDEX" as const,
+                stage: "import" as const,
+                retryable: true,
+                message: "Automatic refresh could not be enqueued.",
+              };
+        this.store.refresh.failed(target.versionId, failure);
+        logger.warn(
+          `⚠️ Automatic refresh admission failed for version ${target.versionId}: ${failure.code}`,
+        );
+      }
+    })().finally(() => {
+      this.schedulerTask = undefined;
+    });
+  }
+
+  /** @param ref Exact version. @param mode Explicit source policy. @param resume Clear a persisted pause. @returns Saved freshness policy. */
+  async configureRefresh(
+    ref: VersionRef,
+    mode: RefreshStatus["mode"],
+    resume = false,
+  ): Promise<RefreshStatus> {
+    const target = await this.store.requireVersion(ref);
+    if (!["manual", "fixed", "tracking"].includes(mode))
+      throw new PipelineStateError("Invalid refresh mode.");
+    this.store.refresh.configure(target.versionId, mode, resume);
+    this.eventBus.emit(EventType.LIBRARY_CHANGE, undefined);
+    this.scheduleRefreshes();
+    return this.store.refresh.get(target.versionId);
+  }
+
+  /** @param jobId Candidate to approve. @param fingerprint Exact assessment shown to the operator. @returns The requeued job ID. */
+  async approveCollection(jobId: string, fingerprint: string): Promise<string> {
+    const record = this.store.collections.get(jobId);
+    if (!record) throw new PipelineStateError("Candidate does not exist.");
+    return this.withVersionLock(
+      record.state.request.library,
+      record.state.request.version,
+      async () => {
+        this.store.assertUpdateResources();
+        this.store.collections.approve(jobId, fingerprint);
+        this.jobMap.delete(jobId);
+        await this.recoverCollections();
+        await this._processQueue();
+        return jobId;
+      },
+    );
   }
 
   /** The jobs that have not ended and may still write to their version. */
@@ -411,6 +515,16 @@ export class PipelineManager implements IPipeline {
    * starting on the same store leaves them alone. Logs a failed write.
    */
   private async markJobsAlive(): Promise<void> {
+    if (
+      !this.store.collections.claimWorker(
+        this.workerId,
+        interruptedAfterMs(this.appConfig.scraper.jobHeartbeatMs),
+      )
+    ) {
+      for (const job of this.unfinishedJobs())
+        job.abortController.abort(new CollectionLeaseError());
+      return;
+    }
     for (const job of this.unfinishedJobs()) {
       if (
         job.collectionLease &&
@@ -425,6 +539,7 @@ export class PipelineManager implements IPipeline {
       await this.recoverCollections();
       await this.cleanupCollections();
       await this._processQueue();
+      this.scheduleRefreshes();
     }
     const versionIds = this.unfinishedJobs()
       .filter((job) => !job.managed)
@@ -457,10 +572,10 @@ export class PipelineManager implements IPipeline {
           continue;
         const lease = this.store.collections.acquire(
           record.id,
-          uuidv4(),
+          this.workerId,
           interruptedAfterMs(this.appConfig.scraper.jobHeartbeatMs),
         );
-        if (lease)
+        if (lease) {
           this.store.collections.fail(lease, {
             code: "UNKNOWN",
             stage: "source",
@@ -468,6 +583,10 @@ export class PipelineManager implements IPipeline {
             message:
               "Job interrupted. Refresh to retry collection; the published version is unchanged.",
           });
+          const failed = this.store.collections.get(record.id);
+          if (failed && this.store.jobProgress.get(record.id))
+            this.store.jobProgress.observe(this.toPublicCollection(failed));
+        }
         continue;
       }
       const { request, scraperOptions } = record.state;
@@ -499,6 +618,7 @@ export class PipelineManager implements IPipeline {
       job.managed = true;
       job.createdAt = new Date(record.createdAt);
       this.jobMap.set(job.id, job);
+      this.reportActivity(job, { action: "Resuming saved execution", newSegment: true });
       this.jobQueue.push(job.id);
       logger.info(`🔄 Resuming collection ${job.id} at ${record.state.phase}.`);
     }
@@ -516,9 +636,20 @@ export class PipelineManager implements IPipeline {
         origin.ref !== this.appConfig.githubCollection.ref)
     )
       return Promise.resolve();
+    const observeCancellation = (action: string, waiting: boolean) => {
+      const current = this.store.collections.get(record.id);
+      if (current && this.store.jobProgress.get(record.id))
+        this.store.jobProgress.observe(this.toPublicCollection(current), {
+          action,
+          actor: "server",
+          waiting,
+        });
+      this.eventBus.emit(EventType.JOB_LIST_CHANGE, undefined);
+    };
     const operation = (async () => {
       try {
         const signal = AbortSignal.timeout(5_000);
+        observeCancellation("Requesting GitHub cancellation", true);
         for (const attempt of record.state.attempts) {
           if (attempt.conclusion) continue;
           const runId =
@@ -527,10 +658,15 @@ export class PipelineManager implements IPipeline {
               ? (await client.findDispatchedRun(attempt.request, signal))?.runId
               : undefined);
           if (runId !== undefined) await client.cancelRun(runId, signal);
-          else if (attempt.dispatchPending) return;
+          else if (attempt.dispatchPending) {
+            observeCancellation("GitHub cancellation awaiting confirmation", true);
+            return;
+          }
         }
         this.store.collections.confirmRemoteCancellation(record.id);
+        observeCancellation("GitHub cancellation request confirmed", false);
       } catch {
+        observeCancellation("GitHub cancellation awaiting confirmation", true);
         logger.warn(
           `⚠️  Remote cancellation for collection ${record.id} is pending; its publication is already fenced.`,
         );
@@ -545,11 +681,33 @@ export class PipelineManager implements IPipeline {
   private async cleanupCollections(): Promise<void> {
     if (Date.now() - this.lastCollectionCleanup < 60_000) return;
     this.lastCollectionCleanup = Date.now();
+    this.store.jobProgress.cleanup();
     this.store.collections.cleanStaging();
     const jobs = this.store.collections.list(true);
+    for (const record of jobs) {
+      const saved = this.store.jobProgress.get(record.id);
+      if (
+        saved &&
+        FINISHED_JOB_STATUSES.has(record.status as PipelineJobStatus) &&
+        saved.status !== record.status
+      )
+        this.store.jobProgress.observe(this.toPublicCollection(record));
+    }
+    const versionIds = new Set(
+      jobs.flatMap((job) => (job.versionId === null ? [] : [job.versionId])),
+    );
+    const latest = new Set(
+      [...versionIds].map((id) => this.store.collections.listByVersion(id)[0]?.id),
+    );
     const retained = new Set(
       jobs.flatMap((job) =>
-        job.state.artifact?.localPath && job.state.artifact.expiresAt > Date.now()
+        latest.has(job.id) &&
+        job.status === "failed" &&
+        job.state.artifact?.localPath &&
+        Math.min(
+          job.state.artifact.expiresAt,
+          job.state.candidateExpiresAt ?? job.createdAt + 7 * 86400_000,
+        ) > Date.now()
           ? [path.resolve(job.state.artifact.localPath)]
           : [],
       ),
@@ -719,6 +877,8 @@ export class PipelineManager implements IPipeline {
     clearInterval(this.heartbeatTimer);
     clearTimeout(this.recheckTimer);
     await this.heartbeatTask;
+    await this.schedulerTask;
+    this.store.setQueryObserver(undefined);
     await Promise.allSettled(this.cancellingRuns.values());
     const managed = this.unfinishedJobs().filter((job) => job.managed);
     for (const job of managed) {
@@ -733,6 +893,7 @@ export class PipelineManager implements IPipeline {
     }
     await Promise.allSettled(managed.map((job) => job.completionPromise));
     for (const job of managed) this.jobMap.delete(job.id);
+    this.store.collections.releaseWorker(this.workerId);
     if (this.appConfig.app.storePath === ":memory:")
       await rm(this.artifactDirectory, { recursive: true, force: true });
     logger.debug("PipelineManager stopping. No new jobs will be started.");
@@ -846,6 +1007,7 @@ export class PipelineManager implements IPipeline {
     options: ScraperOptions,
     enqueue: EnqueueScrapeOptions,
     retryFrom?: CollectionJobRecord,
+    automatic = false,
   ): Promise<string> {
     // Claim the target before touching any job, so a rejected request cannot
     // cancel the job it conflicts with. Appending clears nothing, so it is not an
@@ -860,8 +1022,8 @@ export class PipelineManager implements IPipeline {
       library,
       normalizedVersion,
       normalizedOptions,
-      policy === "replace",
     );
+    if (collection) collection.automatic = automatic;
     const previousAttempt = retryFrom?.state.attempts.at(-1);
     const resumeDelivery =
       retryFrom?.state.phase === "downloading" &&
@@ -898,6 +1060,7 @@ export class PipelineManager implements IPipeline {
       markQueued: true,
       collection,
     });
+    if (claimed.activeJobId) return claimed.activeJobId;
 
     let registered = false;
     try {
@@ -916,6 +1079,12 @@ export class PipelineManager implements IPipeline {
       job.managed = collection !== undefined;
 
       this.jobMap.set(jobId, job);
+      if (retryFrom)
+        this.reportActivity(job, {
+          action: "Retry queued",
+          relatedJobId: retryFrom.id,
+          waiting: true,
+        });
       this.jobQueue.push(jobId);
       registered = true;
       logger.info(`📝 Job enqueued: ${jobId} for ${label}`);
@@ -964,6 +1133,7 @@ export class PipelineManager implements IPipeline {
     library: string,
     version: string | undefined | null,
     options?: Pick<ScraperOptions, "preserveHashes">,
+    automatic = false,
   ): Promise<string> {
     const normalizedVersion = normalizeVersionLabel(version);
 
@@ -979,6 +1149,23 @@ export class PipelineManager implements IPipeline {
           version: normalizedVersion,
         });
         const label = formatVersionLabel(displayName, normalizedVersion);
+        const active = this.store.collections
+          .listByVersion(versionId)
+          .find((job) => ["queued", "running"].includes(job.status));
+        if (active) {
+          if (
+            options?.preserveHashes !== undefined &&
+            options.preserveHashes !== active.state.scraperOptions.preserveHashes
+          )
+            throw new PipelineStateError(
+              "A refresh with different options is already active.",
+            );
+          return active.id;
+        }
+        if (automatic && this.store.refresh.get(versionId).pausedReason)
+          throw new PipelineStateError(
+            "Automatic refresh is paused; resume it explicitly.",
+          );
 
         // Check the version's status to detect incomplete scrapes
         const versionInfo = await this.store.getVersionById(versionId);
@@ -992,7 +1179,12 @@ export class PipelineManager implements IPipeline {
           logger.info(
             `⚠️  Version ${label} has status "${versionInfo.status}". Performing full re-scrape instead of refresh.`,
           );
-          return this.reindexWithStoredOptions(displayName, normalizedVersion, options);
+          return this.reindexWithStoredOptions(
+            displayName,
+            normalizedVersion,
+            options,
+            automatic,
+          );
         }
 
         // Get all pages for this version with their ETags and depths
@@ -1052,9 +1244,16 @@ export class PipelineManager implements IPipeline {
         logger.info(`📝 Enqueueing refresh job for ${label}`);
         // A refresh acts on an existing version by definition, so it replaces
         // rather than being rejected; isRefresh keeps the worker from clearing it.
-        return this.registerScrapeJob(displayName, normalizedVersion, scraperOptions, {
-          onExisting: "replace",
-        });
+        return this.registerScrapeJob(
+          displayName,
+          normalizedVersion,
+          scraperOptions,
+          {
+            onExisting: "replace",
+          },
+          undefined,
+          automatic,
+        );
       } catch (error) {
         logger.error(`❌ Failed to enqueue refresh job: ${error}`);
         throw error;
@@ -1085,6 +1284,7 @@ export class PipelineManager implements IPipeline {
     library: string,
     normalizedVersion: string,
     options?: Pick<ScraperOptions, "preserveHashes">,
+    automatic = false,
   ): Promise<string> {
     try {
       // Get the version ID to retrieve stored options, without creating it
@@ -1095,6 +1295,16 @@ export class PipelineManager implements IPipeline {
       const label = formatVersionLabel(displayName, normalizedVersion);
       const latest = this.store.collections.listByVersion(versionId)[0];
       const retryFrom = latest?.status === "failed" ? latest : undefined;
+      if (
+        retryFrom &&
+        options?.preserveHashes === undefined &&
+        this.store.collections.retryImport(retryFrom.id, automatic)
+      ) {
+        this.jobMap.delete(retryFrom.id);
+        await this.recoverCollections();
+        await this._processQueue();
+        return retryFrom.id;
+      }
       const stored = retryFrom
         ? {
             sourceUrl: retryFrom.state.request.sourceUrl,
@@ -1130,6 +1340,7 @@ export class PipelineManager implements IPipeline {
           onExisting: "replace",
         },
         retryFrom,
+        automatic,
       );
     } catch (error) {
       logger.error(`❌ Failed to enqueue job with stored options: ${error}`);
@@ -1144,7 +1355,20 @@ export class PipelineManager implements IPipeline {
     const internalJob = this.jobMap.get(jobId);
     if (internalJob) return this.toPublicJob(internalJob);
     const record = this.store.collections.get(jobId);
-    return record ? this.toPublicCollection(record) : undefined;
+    if (record) return record.hidden ? undefined : this.toPublicCollection(record);
+    return this.store.jobProgress.get(jobId);
+  }
+
+  /** Reads a page of significant transitions. @param jobId Task identity. @param after Last sequence read. @returns Ordered timeline. */
+  async getJobHistory(jobId: string, after = 0) {
+    return this.store.jobProgress.events(jobId, after);
+  }
+
+  private reportActivity(job: InternalPipelineJob, update: JobActivityUpdate = {}): void {
+    if (job.collectionLease) this.store.collections.assertLease(job.collectionLease);
+    const snapshot = this.toPublicJob(job);
+    this.store.jobProgress.observe(snapshot, update);
+    this.eventBus.emit(EventType.JOB_STATUS_CHANGE, this.toPublicJob(job));
   }
 
   /**
@@ -1157,10 +1381,23 @@ export class PipelineManager implements IPipeline {
         .map((job) => this.toPublicJob(job)),
       ...this.store.collections.list().map((record) => this.toPublicCollection(record)),
     ];
+    const known = new Set(allJobs.map((job) => job.id));
+    allJobs.push(
+      ...this.store.jobProgress
+        .list()
+        .filter(
+          (job) => !known.has(job.id) && !this.store.collections.get(job.id)?.hidden,
+        ),
+    );
     const filteredJobs = status
       ? allJobs.filter((job) => job.status === status)
       : allJobs;
-    return filteredJobs;
+    return filteredJobs.filter(
+      (job) =>
+        !FINISHED_JOB_STATUSES.has(job.status) ||
+        !job.finishedAt ||
+        job.finishedAt.getTime() >= Date.now() - 30 * 86400_000,
+    );
   }
 
   /**
@@ -1217,6 +1454,8 @@ export class PipelineManager implements IPipeline {
     if (this.store.collections.get(jobId)) {
       const record = this.store.collections.cancel(jobId);
       if (record?.publishedAt !== null && record?.status === "completed") return;
+      if (record?.state.automatic && record.versionId !== null)
+        this.store.refresh.pause(record.versionId, "USER_CANCELLED");
       if (job) {
         job.abortController.abort();
         this.jobQueue = this.jobQueue.filter((id) => id !== jobId);
@@ -1278,20 +1517,19 @@ export class PipelineManager implements IPipeline {
    * @returns The number of jobs that were cleared.
    */
   async clearCompletedJobs(): Promise<number> {
-    let clearedCount = 0;
+    const clearedCount = (await this.getJobs()).filter((job) =>
+      FINISHED_JOB_STATUSES.has(job.status),
+    ).length;
     const jobsToRemove: string[] = [];
 
     // Find all jobs that can be cleared
     for (const [jobId, job] of this.jobMap.entries()) {
       if (FINISHED_JOB_STATUSES.has(job.status)) {
         jobsToRemove.push(jobId);
-        if (!job.managed) clearedCount++;
       }
     }
-    clearedCount += this.store.collections
-      .list()
-      .filter((job) => !["queued", "running"].includes(job.status)).length;
     this.store.collections.hideFinished();
+    this.store.jobProgress.cleanup(true);
 
     // Remove the jobs from the map
     for (const jobId of jobsToRemove) {
@@ -1316,6 +1554,14 @@ export class PipelineManager implements IPipeline {
    */
   private async _processQueue(): Promise<void> {
     if (!this.isRunning) return;
+    if (
+      !this.appConfig.app.readOnly &&
+      !this.store.collections.claimWorker(
+        this.workerId,
+        interruptedAfterMs(this.appConfig.scraper.jobHeartbeatMs),
+      )
+    )
+      return;
 
     while (this.activeWorkers.size < this.concurrency && this.jobQueue.length > 0) {
       const jobId = this.jobQueue.shift();
@@ -1331,7 +1577,7 @@ export class PipelineManager implements IPipeline {
       if (job.managed) {
         const lease = this.store.collections.acquire(
           job.id,
-          uuidv4(),
+          this.workerId,
           interruptedAfterMs(this.appConfig.scraper.jobHeartbeatMs),
         );
         if (!lease) {
@@ -1387,6 +1633,7 @@ export class PipelineManager implements IPipeline {
       // Delegate the actual work to the worker
       // The worker works with InternalPipelineJob, we convert to public when needed
       const warning = await worker.executeJob(job, {
+        onJobActivity: (internal, update) => this.reportActivity(internal, update),
         onJobProgress: async (internalJob, progress) => {
           await this.updateJobProgress(internalJob, progress);
         },
@@ -1452,7 +1699,30 @@ export class PipelineManager implements IPipeline {
   ): Promise<void> {
     const lease = job.collectionLease;
     if (!lease) throw new CollectionLeaseError();
+    const recordAtStart = this.store.collections.assertLease(lease);
+    const remainingMs =
+      (recordAtStart.startedAt ?? Date.now()) + 2 * 3600_000 - Date.now();
+    const timeout = new CollectionError({
+      code: "TIMEOUT",
+      stage: "source",
+      retryable: true,
+      message:
+        "Automatic execution exceeded its two-hour deadline; published documentation is unchanged.",
+    });
+    const deadline = recordAtStart.state.automatic
+      ? setTimeout(
+          () => job.abortController.abort(timeout),
+          Math.max(0, remainingMs),
+        ).unref()
+      : undefined;
     try {
+      if (recordAtStart.state.automatic && remainingMs <= 0) throw timeout;
+      this.store.assertUpdateResources();
+      if (
+        recordAtStart.versionId !== null &&
+        recordAtStart.state.phase === "local_collecting"
+      )
+        this.store.refresh.checking(recordAtStart.versionId);
       if (
         !this.githubClient &&
         !this.store.collections.assertLease(lease).state.localOnly
@@ -1482,9 +1752,11 @@ export class PipelineManager implements IPipeline {
           job.warning = await worker.executeCollection(
             job,
             {
+              onJobActivity: (internal, update) => this.reportActivity(internal, update),
               onJobProgress: (internal, progress) =>
                 this.updateJobProgress(internal, progress),
               onJobStatusChange: async () => {
+                this.store.jobProgress.observe(this.toPublicJob(job));
                 this.eventBus.emit(EventType.JOB_STATUS_CHANGE, this.toPublicJob(job));
               },
             },
@@ -1505,6 +1777,10 @@ export class PipelineManager implements IPipeline {
             failure: error.failure,
             deliveryFailures,
             warning: await this.publishedIndexWarning(job),
+          });
+          this.reportActivity(job, {
+            action: "Waiting to retry GitHub communication",
+            waiting: true,
           });
           this.eventBus.emit(EventType.JOB_STATUS_CHANGE, this.toPublicJob(job));
           // Each delivery operation already retries three times. Stop after
@@ -1538,31 +1814,48 @@ export class PipelineManager implements IPipeline {
           ),
         );
       } else {
+        const cause =
+          job.abortController.signal.reason instanceof CollectionError
+            ? job.abortController.signal.reason
+            : error;
         const failure =
-          error instanceof CollectionError
-            ? error.failure
+          cause instanceof CollectionError
+            ? cause.failure
             : {
                 code:
-                  error instanceof EmbeddingError
+                  cause instanceof EmbeddingError
                     ? ("EMBEDDING" as const)
                     : ("INDEX" as const),
                 stage: "import" as const,
                 retryable: true,
                 message:
-                  error instanceof EmbeddingError
+                  cause instanceof EmbeddingError
                     ? "Embedding failed; retry the import with the existing collection result."
                     : "Collection staging or indexing failed; the published version is unchanged.",
               };
         this.store.collections.save(lease, {
-          warning: await this.publishedIndexWarning(job),
+          warning: [
+            await this.publishedIndexWarning(job),
+            failure.code === "EMPTY_COLLECTION"
+              ? this.store.collections.get(job.id)?.state.warning
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" "),
         });
         this.store.collections.fail(lease, failure);
+        if (record?.state.automatic && record.versionId !== null)
+          this.store.refresh.failed(record.versionId, failure);
+        logger.info(
+          `📋 Collection result ${JSON.stringify({ jobId: job.id, versionId: record?.versionId, outcome: "kept-published", code: failure.code, refresh: record?.versionId == null ? undefined : this.store.refresh.get(record.versionId) })}`,
+        );
         job.error = new CollectionError(failure);
         await this.updateJobStatus(job, PipelineJobStatus.FAILED, failure.message);
         job.rejectCompletion(job.error);
       }
       job.finishedAt = new Date();
     } finally {
+      clearTimeout(deadline);
       this.store.collections.release(lease);
       job.collectionLease = undefined;
     }
@@ -1620,6 +1913,8 @@ export class PipelineManager implements IPipeline {
       job.errorMessage = errorMessage;
     }
     job.updatedAt = new Date();
+
+    this.store.jobProgress.observe(this.toPublicJob(job));
 
     // Update database status
     try {
@@ -1688,6 +1983,12 @@ export class PipelineManager implements IPipeline {
     job.progressMaxPages = progress.totalPages;
     job.progressPagesIndexed = progress.pagesIndexed;
     job.updatedAt = new Date();
+    this.store.jobProgress.observe(this.toPublicJob(job), {
+      action: "Page processing finished",
+      source: progress.currentUrl,
+      record: false,
+      waiting: false,
+    });
 
     // Update database progress if we have a version ID
     if (job.versionId && !job.managed) {

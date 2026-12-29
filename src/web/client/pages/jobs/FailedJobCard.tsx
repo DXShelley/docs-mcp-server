@@ -18,6 +18,7 @@ import {
   formatRelative,
   jobPageCounts,
 } from "./format";
+import { JobActivity } from "./JobActivity";
 import type { Job } from "./types";
 
 export interface FailedJobCardProps {
@@ -27,6 +28,8 @@ export interface FailedJobCardProps {
   onRetry?: (job: Job) => void;
   onEditAndRetry?: (job: Job) => void;
   retryPending?: boolean;
+  onApprove?: (job: Job) => void;
+  approvePending?: boolean;
 }
 
 /**
@@ -39,6 +42,8 @@ export function FailedJobCard({
   onRetry,
   onEditAndRetry,
   retryPending = false,
+  onApprove,
+  approvePending = false,
 }: FailedJobCardProps) {
   const { processed, expected, indexed } = jobPageCounts(job);
   const depth = job.progress?.depth;
@@ -51,6 +56,15 @@ export function FailedJobCard({
         <span className="jobc__title">{job.library}</span>
         <Chip>{job.version || "unversioned"}</Chip>
         <div className="jobc__right">
+          {onApprove && job.failure?.code === "SHRINKAGE" && job.quality ? (
+            <Button
+              size="sm"
+              disabled={approvePending || (job.candidateExpiresAt ?? 0) <= now}
+              onClick={() => onApprove(job)}
+            >
+              Approve this candidate
+            </Button>
+          ) : null}
           <span className="jobc__elapsed">{formatRelative(now, job.finishedAt)}</span>
           {onRetry ? (
             <Button
@@ -103,6 +117,14 @@ export function FailedJobCard({
           {job.warning}
         </div>
       ) : null}
+      {job.quality?.blocked ? (
+        <p className="jobc__stats">
+          Nonempty pages {job.quality.previousPages} → {job.quality.pages}; body
+          characters {job.quality.previousChars} → {job.quality.chars}. Candidate expires{" "}
+          {new Date(job.candidateExpiresAt ?? 0).toLocaleString()}.
+        </p>
+      ) : null}
+      <JobActivity job={job} now={now} />
     </div>
   );
 }

@@ -39,6 +39,24 @@ const EMBEDDING_CONFIG_TIMEOUT_MS = 3000;
  * remote worker.
  */
 export class DocumentManagementClient implements IDocumentManagement {
+  /** @param ref Exact version. @returns The worker's current publication and scheduling state. */
+  async getRefreshStatus(ref: VersionRef) {
+    return this.client.getRefreshStatus.query(ref);
+  }
+  /** @param library Resolved library. @param version Exact bucket. @param query Search text. @param limit Hit limit. @returns Worker's consistent content and metadata. */
+  async searchPublished(
+    library: string,
+    version: string | null | undefined,
+    query: string,
+    limit?: number,
+  ) {
+    return this.client.searchPublished.query({
+      library,
+      version: version ?? null,
+      query,
+      limit,
+    });
+  }
   /** The worker's last reported embedding config; `undefined` until it answers once. */
   private lastEmbeddingConfig: EmbeddingConfigInfo | null | undefined;
 

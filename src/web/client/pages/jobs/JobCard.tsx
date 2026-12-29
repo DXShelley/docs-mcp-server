@@ -19,6 +19,7 @@ import {
   jobPageCounts,
   progressPercent,
 } from "./format";
+import { JobActivity } from "./JobActivity";
 import type { Job } from "./types";
 
 export interface JobCardProps {
@@ -35,7 +36,7 @@ export interface JobCardProps {
 /** Renders the mockup's per-status meta line (URL for running, or the collapse note for cancelling). */
 function StatsLine({ job }: { job: Job }) {
   const { processed, expected, indexed, discovered } = jobPageCounts(job);
-  if (job.phase)
+  if (job.phase && job.status !== PipelineJobStatus.QUEUED)
     return (
       <div className="jobc__stats">
         <span>{collectionProgressText(job)}</span>
@@ -106,9 +107,7 @@ export function JobCard({
       ? progressPercent(job.importProgress.pagesProcessed, job.importProgress.pagesTotal)
       : progressPercent(processed, expected);
   const showProgress =
-    !job.phase ||
-    job.phase === "local_collecting" ||
-    (job.phase === "importing" && job.importProgress);
+    job.phase === "importing" && (job.importProgress?.pagesTotal ?? 0) > 0;
 
   const modifierClass = isRunning
     ? "jobc--running"
@@ -154,7 +153,7 @@ export function JobCard({
         </div>
       </div>
 
-      {job.phase ? (
+      {job.phase && !isQueued ? (
         <div className="jobc__url">
           <span>{collectionPhaseLabel(job)}</span>
         </div>
@@ -170,7 +169,7 @@ export function JobCard({
         </div>
       ) : null}
 
-      {isRunning && job.progress?.currentUrl ? (
+      {isRunning && !job.activity && job.progress?.currentUrl ? (
         <div className="jobc__url">
           <Icon name="i-globe" size="xs" style={{ color: "var(--text-faint)" }} />
           Processing <span className="u">{job.progress.currentUrl}</span>
@@ -185,6 +184,7 @@ export function JobCard({
       ) : null}
 
       <StatsLine job={job} />
+      <JobActivity job={job} now={now} />
     </div>
   );
 }

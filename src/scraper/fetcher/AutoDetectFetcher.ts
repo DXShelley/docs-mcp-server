@@ -116,9 +116,13 @@ export class AutoDetectFetcher implements ContentFetcher {
           // The browser follows the same redirects, so it also waits for the
           // host that answered when a redirect led away from `source`.
           for (const url of new Set([source, AutoDetectFetcher.responseUrl(error)])) {
-            if (url) await this.hostBackoff.wait(url, options?.signal);
+            if (url)
+              await this.hostBackoff.wait(url, options?.signal, () =>
+                options?.onActivity?.("Waiting for source rate limit", url, true),
+              );
           }
           try {
+            options?.onActivity?.("Fetching with browser", source, false);
             return await this.browserFetcher.fetch(source, options);
           } catch (browserError) {
             if (

@@ -33,8 +33,9 @@ describe("Inline script content in Fetch mode E2E", () => {
       `<html><body><main id="content"></main><script>${SCRIPT}</script></body></html>`,
     );
 
-    expect((await h.scrape()).status).toBe(PipelineJobStatus.COMPLETED);
-
+    const job = await h.scrape();
+    expect(job.status).toBe(PipelineJobStatus.FAILED);
+    expect(job.failure?.code).toBe("EMPTY_COLLECTION");
     expect(await h.contentOf(PAGE)).toBe("");
   });
 

@@ -193,6 +193,11 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
   }
 
   protected options: BaseScraperStrategyOptions;
+
+  /** Re-fetches entry content so refresh can discover newly linked pages. */
+  protected shouldRediscoverRoot(_options: ScraperOptions): boolean {
+    return true;
+  }
   protected config: AppConfig;
 
   constructor(config: AppConfig, options: BaseScraperStrategyOptions = {}) {
@@ -686,10 +691,15 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       }
 
       // Pass signal to processItem
+      options.onActivity?.("Fetching source", item.url);
       const result = await this.processItem(item, options, signal);
       throwIfCrawlAborted();
 
       if (result.status === FetchStatus.NOT_MODIFIED) {
+        // A validated Markdown representation still wins over rediscovered HTML.
+        this.storedIdentities.add(
+          this.canonicalizeStoredUrl(item.identityUrl ?? item.url, options),
+        );
         // File/page hasn't changed, skip processing but count as processed
         logger.debug(`Page unchanged (304): ${item.url}`);
         await report(PageOutcome.Unchanged);
@@ -1058,8 +1068,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
     let baseUrl = this.canonicalBaseUrl;
 
     // Initialize queue: Start with root URL or use items from initialQueue (refresh mode)
-    // The root URL is always processed (depth 0), but if it's in initialQueue, use that
-    // version to preserve etag/pageId for conditional fetching
+    // The root URL is always processed (depth 0), retaining its stored page identity.
     const queue: QueueItem[] = [];
     const normalizedRootUrl = normalizeUrl(
       options.url,
@@ -1088,7 +1097,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
 
     // The root goes first: stored pages at depth 0 wait for it to settle (see
     // `isStoredPageExcluded`), so it must start before any of them. A stored
-    // root keeps its etag and pageId for the conditional fetch.
+    // root keeps its pageId when its content is fetched again for discovery.
     const storedRootIndex = queue.findIndex(
       (item) =>
         normalizeUrl(item.url, this.getUrlNormalizerOptions(options)) ===
@@ -1100,6 +1109,9 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       this.visited.add(normalizedRootUrl);
       queue.unshift({ url: options.url, depth: 0 } satisfies QueueItem);
     }
+    // Rediscover links even when the entry's validator says its own body is unchanged.
+    if (isRefreshMode && queue[0] && this.shouldRediscoverRoot(options))
+      queue[0] = { ...queue[0], etag: undefined };
     let settleStartPage = (): void => {};
     this.startPage = {
       urls: new Set(),
@@ -1230,7 +1242,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
         reason:
           this.completion.failures.length > 0
             ? "failed"
-            : this.pagesIndexed >= maxPages
+            : queue.length > 0
               ? "max-pages"
               : "queue-exhausted",
       },

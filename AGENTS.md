@@ -16,7 +16,9 @@ Read `README.md` for setup and configuration, and `ARCHITECTURE.md` before chang
 
 ## Git
 
-- Branches: `<type>/<issue>-<desc>`, e.g. `feat/123-add-cache`.
+- This fork integrates custom changes on `dev_dxshelley`. Before starting a feature, fetch `upstream/main` and merge it into `dev_dxshelley`; create the feature branch from that updated branch. Before merging a finished feature back, synchronize upstream again, merge the updated integration branch into the feature, and pass the required checks.
+- Feature branches: `<type>/<issue>-<desc>`, e.g. `feat/123-add-cache`. Keep upstream history intact and preserve uncommitted work before switching or merging.
+- Build custom versions from the validated `dev_dxshelley` commit. Release tags use `V<upstream-major>.<upstream-minor>.<upstream-patch>.<revision>`; SemVer fields use a compatible version such as `4.0.0-dxshelley.1`. Record the upstream and custom commit IDs. See [CONTRIBUTING.md](CONTRIBUTING.md#fork-workflow).
 - Commits follow Conventional Commits, enforced by commitlint: `<type>(<scope>): <subject>`, with the subject in lower case, no trailing period, and the header under 100 characters.
 - Never commit secrets or `.env` files.
 
