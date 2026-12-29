@@ -1,0 +1,1207 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "startedAt": "2026-12-25T03:01:59.274814+00:00",
+  "finishedAt": "2026-12-25T03:08:39.574170+00:00",
+  "deployment": {
+    "commit": "5ab71053d253a64f3d449fd835d8433d365b6fdb",
+    "release": "/opt/storage/samsung/docs-mcp-local/releases/v4.0.0-recovery-5ab71053d253",
+    "backup": "/var/folders/v4/tghlx1zj31121ls7_3d5h28m0000gn/T/docs-mcp-before-recovery-deploy-20261225T105837-_hu8ixfz",
+    "health": "ready"
+  },
+  "server": {
+    "name": "docs-mcp-server",
+    "version": "4.0.0"
+  },
+  "checks": {
+    "python": {
+      "args": {
+        "library": "acceptance-recovery-python",
+        "version": "20261225t030159z",
+        "url": "https://docs.python.org/release/3.9.7/library/base64.html",
+        "maxPages": 1,
+        "maxDepth": 0
+      },
+      "jobId": "208e566d-c2c7-48f7-a066-57273c8020f5",
+      "status": "completed",
+      "phase": "publishing",
+      "failure": null,
+      "versionId": 59,
+      "localCompletion": {
+        "reason": "failed",
+        "outcomes": {},
+        "failures": [
+          {
+            "code": "TIMEOUT",
+            "message": "Source request timed out.",
+            "stage": "source",
+            "retryable": true
+          }
+        ]
+      },
+      "snapshot": {
+        "settingsDigest": "f944e240e1e6566871954de4d065c404dced78c0ac4a6f6bdb6fafc8e3eba08d",
+        "pagesDigest": "bb8cd6618b8fe40d8e5c440b44f32c18ccabbd02980421c243e7fa55cacaea1b",
+        "documentsDigest": "7d88f0eb2b01c4a4550304297439fb1746122a7f22dd2c9e4ebe8c3101003941",
+        "pages": 1,
+        "chunks": 4,
+        "vectors": 4
+      },
+      "preservedSnapshot": null,
+      "storedPageUrl": null,
+      "runs": [
+        {
+          "runId": 51713856354,
+          "conclusion": "success",
+          "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de"
+        }
+      ],
+      "samples": [
+        {
+          "at": "2026-12-25T03:01:59.359261+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:02.364162+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:05.369537+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:08.374664+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:11.379110+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:14.383708+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:17.389169+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:20.392907+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:23.397830+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:26.402948+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:29.408075+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:32.411099+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:35.416261+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:38.421202+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:41.424833+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:02:44.429635+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            null
+          ]
+        },
+        {
+          "at": "2026-12-25T03:02:47.433893+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:02:50.434812+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:02:53.435832+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:02:56.438672+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:02:59.439414+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:02.442632+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:05.448643+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:08.451753+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:11.456171+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:14.461344+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:17.463719+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:20.469192+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:23.470047+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:26.475565+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:29.479823+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:32.483198+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:35.487746+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:38.488947+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:41.492413+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:44.495472+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:47.500536+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:50.504297+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:53.509436+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:56.512231+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:03:59.515084+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:02.520226+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:05.524980+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:08.530627+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "downloading",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:11.534978+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "downloading",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:14.536717+00:00",
+          "target": "python",
+          "status": "running",
+          "phase": "importing",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        },
+        {
+          "at": "2026-12-25T03:04:17.539688+00:00",
+          "target": "python",
+          "status": "completed",
+          "phase": "publishing",
+          "failure": null,
+          "runs": [
+            51713856354
+          ]
+        }
+      ],
+      "queries": {
+        "search": {
+          "content": [
+            {
+              "type": "text",
+              "text": "\n------------------------------------------------------------\nResult 1: https://docs.python.org/release/3.9.7/library/base64.html\n\n# base64 — Base16, Base32, Base64, Base85 Data Encodings¶\n**Source code:** [Lib/base64.py](https://github.com/python/cpython/tree/3.9/Lib/base64.py)\nThis module provides functions for encoding binary data to printable ASCII characters and decoding such encodings back to binary data. It provides encoding and decoding functions for the encodings specified in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html), which defines the Base16, Base32, and Base64 algorithms, and for the de-facto standard Ascii85 and Base85 encodings.\nThe [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) encodings are suitable for encoding binary data so that it can safely sent by email, used as parts of URLs, or included as part of an HTTP POST request. The encoding algorithm is not the same as the **uuencode** program.\nThere are two interfaces provided by this module. The modern interface supports encoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) to ASCII [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes), and decoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or strings containing ASCII to [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). Both base-64 alphabets defined in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) (normal, and URL- and filesystem-safe) are supported.\n\nThe legacy interface does not support decoding from strings, but it does provide functions for encoding and decoding to and from [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). It only supports the Base64 standard alphabet, and it adds newlines every 76 characters as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html). Note that if you are looking for [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) support you probably want to be looking at the [`email`](https://docs.python.org/release/3.9.7/library/email.html#module-email) package instead.\nChanged in version 3.3: ASCII-only Unicode strings are now accepted by the decoding functions of the modern interface.\nChanged in version 3.4: Any [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) are now accepted by all encoding and decoding functions in this module. Ascii85/Base85 support added.\nThe modern interface provides:\n`base64.``b64encode`(_s_, _altchars=None_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base64 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _altchars_ must be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) of at least length 2 (additional characters are ignored) which specifies an alternative alphabet for the `+` and `/` characters. This allows an application to e.g. generate URL or filesystem safe Base64 strings. The default is `None`, for which the standard Base64 alphabet is used.\n`base64.``b64decode`(_s_, _altchars=None_, _validate=False_)¶\nDecode the Base64 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _altchars_ must be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string of at least length 2 (additional characters are ignored) which specifies the alternative alphabet used instead of the `+` and `/` characters.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) exception is raised if _s_ is incorrectly padded.\nIf _validate_ is `False` (the default), characters that are neither in the normal base-64 alphabet nor the alternative alphabet are discarded prior to the padding check. If _validate_ is `True`, these non-alphabet characters in the input result in a [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error).\n`base64.``standard_b64encode`(_s_)¶\nEncode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using the standard Base64 alphabet and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``standard_b64decode`(_s_)¶\nDecode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ using the standard Base64 alphabet and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``urlsafe_b64encode`(_s_)¶\nEncode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using the URL- and filesystem-safe alphabet, which substitutes `-` instead of `+` and `_` instead of `/` in the standard Base64 alphabet, and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). The result can still contain `=`.\n`base64.``urlsafe_b64decode`(_s_)¶\nDecode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ using the URL- and filesystem-safe alphabet, which substitutes `-` instead of `+` and `_` instead of `/` in the standard Base64 alphabet, and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b32encode`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base32 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b32decode`(_s_, _casefold=False_, _map01=None_)¶\nDecode the Base32 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _casefold_ is a flag specifying whether a lowercase alphabet is acceptable as input. For security purposes, the default is `False`.\n\n[**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) allows for optional mapping of the digit 0 (zero) to the letter O (oh), and for optional mapping of the digit 1 (one) to either the letter I (eye) or letter L (el). The optional argument _map01_ when not `None`, specifies which letter the digit 1 should be mapped to (when _map01_ is not `None`, the digit 0 is always mapped to the letter O). For security purposes the default is `None`, so that 0 and 1 are not allowed in the input.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) is raised if _s_ is incorrectly padded or if there are non-alphabet characters present in the input.\n`base64.``b16encode`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base16 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b16decode`(_s_, _casefold=False_)¶\nDecode the Base16 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _casefold_ is a flag specifying whether a lowercase alphabet is acceptable as input. For security purposes, the default is `False`.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) is raised if _s_ is incorrectly padded or if there are non-alphabet characters present in the input.\n`base64.``a85encode`(_b_, _\\*_, _foldspaces=False_, _wrapcol=0_, _pad=False_, _adobe=False_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _b_ using Ascii85 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n_foldspaces_ is an optional flag that uses the special short sequence ‘y’ instead of 4 consecutive spaces (ASCII 0x20) as supported by ‘btoa’. This feature is not supported by the “standard” Ascii85 encoding.\n_wrapcol_ controls whether the output should have newline (`b'\\n'`) characters added to it. If this is non-zero, each output line will be at most this many characters long.\n_pad_ controls whether the input is padded to a multiple of 4 before encoding. Note that the `btoa` implementation always pads.\n_adobe_ controls whether the encoded byte sequence is framed with `<~` and `~>`, which is used by the Adobe implementation.\nNew in version 3.4.\n`base64.``a85decode`(_b_, _\\*_, _foldspaces=False_, _adobe=False_, _ignorechars=b' \\\\t\\\\n\\\\r\\\\v'_)¶\nDecode the Ascii85 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _b_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n_foldspaces_ is a flag that specifies whether the ‘y’ short sequence should be accepted as shorthand for 4 consecutive spaces (ASCII 0x20). This feature is not supported by the “standard” Ascii85 encoding.\n_adobe_ controls whether the input sequence is in Adobe Ascii85 format (i.e. is framed with <~ and ~>).\n_ignorechars_ should be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string containing characters to ignore from the input. This should only contain whitespace characters, and by default contains all whitespace characters in ASCII.\nNew in version 3.4.\n`base64.``b85encode`(_b_, _pad=False_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _b_ using base85 (as used in e.g. git-style binary diffs) and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nIf _pad_ is true, the input is padded with `b'\\0'` so its length is a multiple of 4 bytes before encoding.\nNew in version 3.4.\n`base64.``b85decode`(_b_)¶\nDecode the base85-encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _b_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). Padding is implicitly removed, if necessary.\nNew in version 3.4.\nThe legacy interface:\n`base64.``decode`(_input_, _output_)¶\nDecode the contents of the binary _input_ file and write the resulting binary data to the _output_ file. _input_ and _output_ must be [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). _input_ will be read until `input.readline()` returns an empty bytes object.\n`base64.``decodebytes`(_s_)¶\nDecode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_, which must contain one or more lines of base64 encoded data, and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nNew in version 3.1.\n`base64.``encode`(_input_, _output_)¶\n\nEncode the contents of the binary _input_ file and write the resulting base64 encoded data to the _output_ file. _input_ and _output_ must be [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). _input_ will be read until `input.read()` returns an empty bytes object. `encode()` inserts a newline character (`b'\\n'`) after every 76 bytes of the output, as well as ensuring that the output always ends with a newline, as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) (MIME).\n`base64.``encodebytes`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_, which can contain arbitrary binary data, and return [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes) containing the base64-encoded data, with newlines (`b'\\n'`) inserted after every 76 bytes of output, and ensuring that there is a trailing newline, as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) (MIME).\nNew in version 3.1.\nAn example usage of the module:\n\\>>>\n```default\n>>> import base64\n>>> encoded = base64.b64encode(b'data to be encoded')\n>>> encoded\nb'ZGF0YSB0byBiZSBlbmNvZGVk'\n>>> data = base64.b64decode(encoded)\n>>> data\nb'data to be encoded'\n```\nSee also\nModule [`binascii`](https://docs.python.org/release/3.9.7/library/binascii.html#module-binascii)\nSupport module containing ASCII-to-binary and binary-to-ASCII conversions.\n[**RFC 1521**](https://tools.ietf.org/html/rfc1521.html) - MIME (Multipurpose Internet Mail Extensions) Part One: Mechanisms for Specifying and Describing the Format of Internet Message Bodies\nSection 5.2, “Base64 Content-Transfer-Encoding,” provides the definition of the base64 encoding.\n"
+            }
+          ],
+          "isError": false
+        },
+        "read": {
+          "content": [
+            {
+              "type": "text",
+              "text": "> Source: https://docs.python.org/release/3.9.7/library/base64.html\n\n# base64 — Base16, Base32, Base64, Base85 Data Encodings¶\n**Source code:** [Lib/base64.py](https://github.com/python/cpython/tree/3.9/Lib/base64.py)\nThis module provides functions for encoding binary data to printable ASCII characters and decoding such encodings back to binary data. It provides encoding and decoding functions for the encodings specified in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html), which defines the Base16, Base32, and Base64 algorithms, and for the de-facto standard Ascii85 and Base85 encodings.\nThe [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) encodings are suitable for encoding binary data so that it can safely sent by email, used as parts of URLs, or included as part of an HTTP POST request. The encoding algorithm is not the same as the **uuencode** program.\nThere are two interfaces provided by this module. The modern interface supports encoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) to ASCII [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes), and decoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or strings containing ASCII to [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). Both base-64 alphabets defined in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) (normal, and URL- and filesystem-safe) are supported.\n\n> Showing chunks 1-1 of 4. To continue, call read_page again with startChunk: 1."
+            }
+          ],
+          "isError": false
+        },
+        "defaultVersionSearch": {
+          "content": [
+            {
+              "type": "text",
+              "text": "\n------------------------------------------------------------\nResult 1: https://docs.python.org/release/3.9.7/library/base64.html\n\n# base64 — Base16, Base32, Base64, Base85 Data Encodings¶\n**Source code:** [Lib/base64.py](https://github.com/python/cpython/tree/3.9/Lib/base64.py)\nThis module provides functions for encoding binary data to printable ASCII characters and decoding such encodings back to binary data. It provides encoding and decoding functions for the encodings specified in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html), which defines the Base16, Base32, and Base64 algorithms, and for the de-facto standard Ascii85 and Base85 encodings.\nThe [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) encodings are suitable for encoding binary data so that it can safely sent by email, used as parts of URLs, or included as part of an HTTP POST request. The encoding algorithm is not the same as the **uuencode** program.\nThere are two interfaces provided by this module. The modern interface supports encoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) to ASCII [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes), and decoding [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or strings containing ASCII to [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). Both base-64 alphabets defined in [**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) (normal, and URL- and filesystem-safe) are supported.\n\nThe legacy interface does not support decoding from strings, but it does provide functions for encoding and decoding to and from [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). It only supports the Base64 standard alphabet, and it adds newlines every 76 characters as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html). Note that if you are looking for [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) support you probably want to be looking at the [`email`](https://docs.python.org/release/3.9.7/library/email.html#module-email) package instead.\nChanged in version 3.3: ASCII-only Unicode strings are now accepted by the decoding functions of the modern interface.\nChanged in version 3.4: Any [bytes-like objects](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) are now accepted by all encoding and decoding functions in this module. Ascii85/Base85 support added.\nThe modern interface provides:\n`base64.``b64encode`(_s_, _altchars=None_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base64 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _altchars_ must be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) of at least length 2 (additional characters are ignored) which specifies an alternative alphabet for the `+` and `/` characters. This allows an application to e.g. generate URL or filesystem safe Base64 strings. The default is `None`, for which the standard Base64 alphabet is used.\n`base64.``b64decode`(_s_, _altchars=None_, _validate=False_)¶\nDecode the Base64 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _altchars_ must be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string of at least length 2 (additional characters are ignored) which specifies the alternative alphabet used instead of the `+` and `/` characters.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) exception is raised if _s_ is incorrectly padded.\nIf _validate_ is `False` (the default), characters that are neither in the normal base-64 alphabet nor the alternative alphabet are discarded prior to the padding check. If _validate_ is `True`, these non-alphabet characters in the input result in a [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error).\n`base64.``standard_b64encode`(_s_)¶\nEncode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using the standard Base64 alphabet and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``standard_b64decode`(_s_)¶\nDecode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ using the standard Base64 alphabet and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``urlsafe_b64encode`(_s_)¶\nEncode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using the URL- and filesystem-safe alphabet, which substitutes `-` instead of `+` and `_` instead of `/` in the standard Base64 alphabet, and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). The result can still contain `=`.\n`base64.``urlsafe_b64decode`(_s_)¶\nDecode [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ using the URL- and filesystem-safe alphabet, which substitutes `-` instead of `+` and `_` instead of `/` in the standard Base64 alphabet, and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b32encode`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base32 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b32decode`(_s_, _casefold=False_, _map01=None_)¶\nDecode the Base32 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _casefold_ is a flag specifying whether a lowercase alphabet is acceptable as input. For security purposes, the default is `False`.\n\n[**RFC 3548**](https://tools.ietf.org/html/rfc3548.html) allows for optional mapping of the digit 0 (zero) to the letter O (oh), and for optional mapping of the digit 1 (one) to either the letter I (eye) or letter L (el). The optional argument _map01_ when not `None`, specifies which letter the digit 1 should be mapped to (when _map01_ is not `None`, the digit 0 is always mapped to the letter O). For security purposes the default is `None`, so that 0 and 1 are not allowed in the input.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) is raised if _s_ is incorrectly padded or if there are non-alphabet characters present in the input.\n`base64.``b16encode`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_ using Base16 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n`base64.``b16decode`(_s_, _casefold=False_)¶\nDecode the Base16 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _s_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nOptional _casefold_ is a flag specifying whether a lowercase alphabet is acceptable as input. For security purposes, the default is `False`.\nA [`binascii.Error`](https://docs.python.org/release/3.9.7/library/binascii.html#binascii.Error) is raised if _s_ is incorrectly padded or if there are non-alphabet characters present in the input.\n`base64.``a85encode`(_b_, _\\*_, _foldspaces=False_, _wrapcol=0_, _pad=False_, _adobe=False_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _b_ using Ascii85 and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n_foldspaces_ is an optional flag that uses the special short sequence ‘y’ instead of 4 consecutive spaces (ASCII 0x20) as supported by ‘btoa’. This feature is not supported by the “standard” Ascii85 encoding.\n_wrapcol_ controls whether the output should have newline (`b'\\n'`) characters added to it. If this is non-zero, each output line will be at most this many characters long.\n_pad_ controls whether the input is padded to a multiple of 4 before encoding. Note that the `btoa` implementation always pads.\n_adobe_ controls whether the encoded byte sequence is framed with `<~` and `~>`, which is used by the Adobe implementation.\nNew in version 3.4.\n`base64.``a85decode`(_b_, _\\*_, _foldspaces=False_, _adobe=False_, _ignorechars=b' \\\\t\\\\n\\\\r\\\\v'_)¶\nDecode the Ascii85 encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _b_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\n_foldspaces_ is a flag that specifies whether the ‘y’ short sequence should be accepted as shorthand for 4 consecutive spaces (ASCII 0x20). This feature is not supported by the “standard” Ascii85 encoding.\n_adobe_ controls whether the input sequence is in Adobe Ascii85 format (i.e. is framed with <~ and ~>).\n_ignorechars_ should be a [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string containing characters to ignore from the input. This should only contain whitespace characters, and by default contains all whitespace characters in ASCII.\nNew in version 3.4.\n`base64.``b85encode`(_b_, _pad=False_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _b_ using base85 (as used in e.g. git-style binary diffs) and return the encoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nIf _pad_ is true, the input is padded with `b'\\0'` so its length is a multiple of 4 bytes before encoding.\nNew in version 3.4.\n`base64.``b85decode`(_b_)¶\nDecode the base85-encoded [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) or ASCII string _b_ and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes). Padding is implicitly removed, if necessary.\nNew in version 3.4.\nThe legacy interface:\n`base64.``decode`(_input_, _output_)¶\nDecode the contents of the binary _input_ file and write the resulting binary data to the _output_ file. _input_ and _output_ must be [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). _input_ will be read until `input.readline()` returns an empty bytes object.\n`base64.``decodebytes`(_s_)¶\nDecode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_, which must contain one or more lines of base64 encoded data, and return the decoded [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes).\nNew in version 3.1.\n`base64.``encode`(_input_, _output_)¶\n\nEncode the contents of the binary _input_ file and write the resulting base64 encoded data to the _output_ file. _input_ and _output_ must be [file objects](https://docs.python.org/release/3.9.7/glossary.html#term-file-object). _input_ will be read until `input.read()` returns an empty bytes object. `encode()` inserts a newline character (`b'\\n'`) after every 76 bytes of the output, as well as ensuring that the output always ends with a newline, as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) (MIME).\n`base64.``encodebytes`(_s_)¶\nEncode the [bytes-like object](https://docs.python.org/release/3.9.7/glossary.html#term-bytes-like-object) _s_, which can contain arbitrary binary data, and return [`bytes`](https://docs.python.org/release/3.9.7/library/stdtypes.html#bytes) containing the base64-encoded data, with newlines (`b'\\n'`) inserted after every 76 bytes of output, and ensuring that there is a trailing newline, as per [**RFC 2045**](https://tools.ietf.org/html/rfc2045.html) (MIME).\nNew in version 3.1.\nAn example usage of the module:\n\\>>>\n```default\n>>> import base64\n>>> encoded = base64.b64encode(b'data to be encoded')\n>>> encoded\nb'ZGF0YSB0byBiZSBlbmNvZGVk'\n>>> data = base64.b64decode(encoded)\n>>> data\nb'data to be encoded'\n```\nSee also\nModule [`binascii`](https://docs.python.org/release/3.9.7/library/binascii.html#module-binascii)\nSupport module containing ASCII-to-binary and binary-to-ASCII conversions.\n[**RFC 1521**](https://tools.ietf.org/html/rfc1521.html) - MIME (Multipurpose Internet Mail Extensions) Part One: Mechanisms for Specifying and Describing the Format of Internet Message Bodies\nSection 5.2, “Base64 Content-Transfer-Encoding,” provides the definition of the base64 encoding.\n"
+            }
+          ],
+          "isError": false
+        }
+      },
+      "manifest": {
+        "schemaVersion": 1,
+        "producerVersion": "3.7.1",
+        "sourceUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+        "result": "complete",
+        "runId": 51713856354,
+        "runAttempt": 1,
+        "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+        "payload": {
+          "file": "pages.ndjson",
+          "bytes": 14008,
+          "records": 1,
+          "sha256": "2c958cb7b086deb561db2c6b18eb868efad5c13c22c4e8763af429ae69edded5"
+        },
+        "summary": {
+          "rejections": [],
+          "reason": "max-pages",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": []
+        }
+      }
+    },
+    "failedReplacement": {
+      "args": {
+        "library": "acceptance-recovery-python",
+        "version": "20261225t030159z",
+        "url": "https://docs.python.org/release/3.9.7/library/__acceptance_missing_recovery_20261225.html",
+        "maxPages": 1,
+        "maxDepth": 0,
+        "replace": true
+      },
+      "jobId": "8ce4479c-f791-4123-b079-8116452942fc",
+      "status": "failed",
+      "phase": "local_collecting",
+      "failure": {
+        "code": "NOT_FOUND",
+        "message": "Source entry was not found.",
+        "stage": "source",
+        "retryable": false,
+        "statusCode": 404
+      },
+      "versionId": 59,
+      "localCompletion": {
+        "reason": "failed",
+        "outcomes": {},
+        "failures": [
+          {
+            "code": "NOT_FOUND",
+            "message": "Source entry was not found.",
+            "stage": "source",
+            "retryable": false,
+            "statusCode": 404
+          }
+        ]
+      },
+      "snapshot": null,
+      "preservedSnapshot": {
+        "settingsDigest": "f944e240e1e6566871954de4d065c404dced78c0ac4a6f6bdb6fafc8e3eba08d",
+        "pagesDigest": "bb8cd6618b8fe40d8e5c440b44f32c18ccabbd02980421c243e7fa55cacaea1b",
+        "documentsDigest": "7d88f0eb2b01c4a4550304297439fb1746122a7f22dd2c9e4ebe8c3101003941",
+        "pages": 1,
+        "chunks": 4,
+        "vectors": 4
+      },
+      "storedPageUrl": null,
+      "runs": [],
+      "samples": [
+        {
+          "at": "2026-12-25T03:04:17.680658+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:20.726455+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:23.806648+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:26.901821+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:30.002135+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:33.118327+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:36.218456+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:39.318221+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:42.428421+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:45.544470+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:48.638756+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:51.740332+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:54.858651+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:04:57.956303+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:05:01.049291+00:00",
+          "target": "failedReplacement",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        },
+        {
+          "at": "2026-12-25T03:05:04.176937+00:00",
+          "target": "failedReplacement",
+          "status": "failed",
+          "phase": "local_collecting",
+          "failure": {
+            "code": "NOT_FOUND",
+            "message": "Source entry was not found.",
+            "stage": "source",
+            "retryable": false,
+            "statusCode": 404
+          },
+          "runs": [],
+          "indexUnchanged": true,
+          "searchPassed": true,
+          "readPassed": true,
+          "defaultQueryPassed": true
+        }
+      ]
+    },
+    "openai": {
+      "args": {
+        "library": "acceptance-recovery-openai",
+        "version": "20261225t030159z",
+        "url": "https://platform.openai.com/docs/guides/text",
+        "maxPages": 1,
+        "maxDepth": 0
+      },
+      "jobId": "5b66b928-60d2-4b65-8bd0-b0e4492fb7eb",
+      "status": "completed",
+      "phase": "publishing",
+      "failure": null,
+      "versionId": 61,
+      "localCompletion": {
+        "reason": "failed",
+        "outcomes": {},
+        "failures": [
+          {
+            "code": "PUBLIC_FORBIDDEN",
+            "message": "Public source denied access.",
+            "stage": "source",
+            "retryable": false,
+            "statusCode": 403
+          }
+        ]
+      },
+      "snapshot": {
+        "settingsDigest": "edccf6d0a123fcec3d9947d27d497413005f9185daf1c7834a28452b99e90a2a",
+        "pagesDigest": "167d4d0c66dd88ee75fd3a3745311f404a813f73eb632f4c21592467b5631e36",
+        "documentsDigest": "0449a5baf005ee426fdf2aec52504d47ffd4f15a7239922dd807d7cd0878b026",
+        "pages": 1,
+        "chunks": 6,
+        "vectors": 6
+      },
+      "preservedSnapshot": null,
+      "storedPageUrl": "https://developers.openai.com/api/docs/guides/text",
+      "runs": [
+        {
+          "runId": 51714186306,
+          "conclusion": "success",
+          "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de"
+        }
+      ],
+      "samples": [
+        {
+          "at": "2026-12-25T03:05:04.313073+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:05:07.316629+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:05:10.319776+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:05:13.321259+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "local_collecting",
+          "failure": null,
+          "runs": []
+        },
+        {
+          "at": "2026-12-25T03:05:16.326245+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            null
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:19.329256+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:22.334708+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:25.338042+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:28.343179+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "waiting_github",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:31.344081+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:34.349523+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:37.353116+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:40.356002+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:43.360830+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:46.361419+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:49.366305+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:52.367188+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:55.370579+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:05:58.374102+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:01.379303+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:04.382401+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:07.387908+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:10.392690+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "github_collecting",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:13.397410+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "downloading",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:16.403212+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "downloading",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:19.406956+00:00",
+          "target": "openai",
+          "status": "running",
+          "phase": "downloading",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        },
+        {
+          "at": "2026-12-25T03:06:22.411849+00:00",
+          "target": "openai",
+          "status": "completed",
+          "phase": "publishing",
+          "failure": null,
+          "runs": [
+            51714186306
+          ]
+        }
+      ],
+      "queries": {
+        "search": {
+          "content": [
+            {
+              "type": "text",
+              "text": "\n------------------------------------------------------------\nResult 1: https://developers.openai.com/api/docs/guides/text\n\nWith the OpenAI API, you can use a [large language model](https://developers.openai.com/api/docs/models) to generate text from a prompt, as you might using [ChatGPT](https://chatgpt.com). Models can generate almost any kind of text response—like code, mathematical equations, structured JSON data, or human-like prose.\nUse the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) for direct model requests like this text-generation call. To send a request from your terminal, see the [OpenAI CLI example](https://developers.openai.com/api/docs/libraries/openai-cli#send-your-first-request).\nGenerate text from a simple prompt\nTypeScript\n```\nimport OpenAI from \"openai\";\nconst client = new OpenAI();\n\nconst response = await client.responses.create({\n  model: \"gpt-6.3-astra\",\n  input: \"Write a one-sentence bedtime story about a unicorn.\",\n});\n\nconsole.log(response.output_text);\n```\nLive runs are temporarily unavailable.\nStart a conversation\nSend a message, or try one of these prompts.\nMessage\nSign in or create an OpenAI account to keep experimenting in the OpenAI Playground.\nOpen OpenAI Playground\nAn array of content generated by the model is in the `output` property of the response. In this example, we have just one output which looks like this:\n```json\n[\n\n  {\n\n    \"id\": \"msg_67b73f697ba4819183a15cc17d011509\",\n\n    \"type\": \"message\",\n\n    \"role\": \"assistant\",\n\n    \"content\": [\n\n      {\n\n        \"type\": \"output_text\",\n\n        \"text\": \"Under the soft glow of the moon, Luna the unicorn danced through fields of twinkling stardust, leaving trails of dreams for every child asleep.\",\n\n        \"annotations\": []\n\n      }\n\n    ]\n\n  }\n\n]\n```\n**The `output` array often has more than one item in it!** It can contain tool calls, data about reasoning tokens generated by [reasoning models](https://developers.openai.com/api/docs/guides/reasoning), and other items. It is not safe to assume that the model’s text output is present at `output[0].content[0].text`.\nSome of our [official SDKs](https://developers.openai.com/api/docs/libraries) include an `output_text` property on model responses for convenience, which aggregates all text outputs from the model into a single string. This may be useful as a shortcut to access text output from the model.\nIn addition to plain text, you can also have the model return structured data in JSON format—this feature is called [**Structured Outputs**](https://developers.openai.com/api/docs/guides/structured-outputs).\n## Prompt engineering\n**Prompt engineering** is the process of writing effective instructions for a model, such that it consistently generates content that meets your requirements.\nBecause the content generated from a model is non-deterministic, prompting to get your desired output is a mix of art and science. However, you can apply techniques and best practices to get good results consistently.\nSome prompt engineering techniques work with every model, like using message roles. But different models might need to be prompted differently to produce the best results. Even different snapshots of models within the same family could produce different results. As you build more complex applications, we strongly recommend:\n-   Pinning your production applications to specific [model snapshots](https://developers.openai.com/api/docs/models) (like `gpt-5.5-2026-04-23` for example) to ensure consistent behavior\n-   Building tests and evaluation suites that measure prompt behavior so you can monitor performance as you iterate, or when you change and upgrade model versions\nNow, let’s examine some tools and techniques available to you to construct prompts.\n\n## Choosing models and APIs\nOpenAI has many different [models](https://developers.openai.com/api/docs/models) and several APIs to choose from. [Reasoning models](https://developers.openai.com/api/docs/guides/reasoning), like [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra), behave differently from chat models and respond better to different prompts. One important note is that reasoning models perform better and demonstrate higher intelligence when used with the Responses API.\nIf you’re building any text generation app, we recommend using the Responses API over the older Chat Completions API. And if you’re using a reasoning model, it’s especially useful to [migrate to Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses).\n"
+            }
+          ],
+          "isError": false
+        },
+        "read": {
+          "content": [
+            {
+              "type": "text",
+              "text": "> Source: https://developers.openai.com/api/docs/guides/text\n\nWith the OpenAI API, you can use a [large language model](https://developers.openai.com/api/docs/models) to generate text from a prompt, as you might using [ChatGPT](https://chatgpt.com). Models can generate almost any kind of text response—like code, mathematical equations, structured JSON data, or human-like prose.\nUse the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) for direct model requests like this text-generation call. To send a request from your terminal, see the [OpenAI CLI example](https://developers.openai.com/api/docs/libraries/openai-cli#send-your-first-request).\nGenerate text from a simple prompt\nTypeScript\n```\nimport OpenAI from \"openai\";\nconst client = new OpenAI();\n\nconst response = await client.responses.create({\n  model: \"gpt-6.3-astra\",\n  input: \"Write a one-sentence bedtime story about a unicorn.\",\n});\n\nconsole.log(response.output_text);\n```\nLive runs are temporarily unavailable.\nStart a conversation\nSend a message, or try one of these prompts.\nMessage\nSign in or create an OpenAI account to keep experimenting in the OpenAI Playground.\nOpen OpenAI Playground\nAn array of content generated by the model is in the `output` property of the response. In this example, we have just one output which looks like this:\n```json\n[\n\n  {\n\n    \"id\": \"msg_67b73f697ba4819183a15cc17d011509\",\n\n    \"type\": \"message\",\n\n    \"role\": \"assistant\",\n\n    \"content\": [\n\n      {\n\n        \"type\": \"output_text\",\n\n        \"text\": \"Under the soft glow of the moon, Luna the unicorn danced through fields of twinkling stardust, leaving trails of dreams for every child asleep.\",\n\n        \"annotations\": []\n\n      }\n\n    ]\n\n  }\n\n]\n```\n**The `output` array often has more than one item in it!** It can contain tool calls, data about reasoning tokens generated by [reasoning models](https://developers.openai.com/api/docs/guides/reasoning), and other items. It is not safe to assume that the model’s text output is present at `output[0].content[0].text`.\nSome of our [official SDKs](https://developers.openai.com/api/docs/libraries) include an `output_text` property on model responses for convenience, which aggregates all text outputs from the model into a single string. This may be useful as a shortcut to access text output from the model.\nIn addition to plain text, you can also have the model return structured data in JSON format—this feature is called [**Structured Outputs**](https://developers.openai.com/api/docs/guides/structured-outputs).\n## Prompt engineering\n**Prompt engineering** is the process of writing effective instructions for a model, such that it consistently generates content that meets your requirements.\nBecause the content generated from a model is non-deterministic, prompting to get your desired output is a mix of art and science. However, you can apply techniques and best practices to get good results consistently.\nSome prompt engineering techniques work with every model, like using message roles. But different models might need to be prompted differently to produce the best results. Even different snapshots of models within the same family could produce different results. As you build more complex applications, we strongly recommend:\n-   Pinning your production applications to specific [model snapshots](https://developers.openai.com/api/docs/models) (like `gpt-5.5-2026-04-23` for example) to ensure consistent behavior\n-   Building tests and evaluation suites that measure prompt behavior so you can monitor performance as you iterate, or when you change and upgrade model versions\nNow, let’s examine some tools and techniques available to you to construct prompts.\n\n> Showing chunks 1-1 of 6. To continue, call read_page again with startChunk: 1."
+            }
+          ],
+          "isError": false
+        },
+        "defaultVersionSearch": {
+          "content": [
+            {
+              "type": "text",
+              "text": "\n------------------------------------------------------------\nResult 1: https://developers.openai.com/api/docs/guides/text\n\nWith the OpenAI API, you can use a [large language model](https://developers.openai.com/api/docs/models) to generate text from a prompt, as you might using [ChatGPT](https://chatgpt.com). Models can generate almost any kind of text response—like code, mathematical equations, structured JSON data, or human-like prose.\nUse the [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) for direct model requests like this text-generation call. To send a request from your terminal, see the [OpenAI CLI example](https://developers.openai.com/api/docs/libraries/openai-cli#send-your-first-request).\nGenerate text from a simple prompt\nTypeScript\n```\nimport OpenAI from \"openai\";\nconst client = new OpenAI();\n\nconst response = await client.responses.create({\n  model: \"gpt-6.3-astra\",\n  input: \"Write a one-sentence bedtime story about a unicorn.\",\n});\n\nconsole.log(response.output_text);\n```\nLive runs are temporarily unavailable.\nStart a conversation\nSend a message, or try one of these prompts.\nMessage\nSign in or create an OpenAI account to keep experimenting in the OpenAI Playground.\nOpen OpenAI Playground\nAn array of content generated by the model is in the `output` property of the response. In this example, we have just one output which looks like this:\n```json\n[\n\n  {\n\n    \"id\": \"msg_67b73f697ba4819183a15cc17d011509\",\n\n    \"type\": \"message\",\n\n    \"role\": \"assistant\",\n\n    \"content\": [\n\n      {\n\n        \"type\": \"output_text\",\n\n        \"text\": \"Under the soft glow of the moon, Luna the unicorn danced through fields of twinkling stardust, leaving trails of dreams for every child asleep.\",\n\n        \"annotations\": []\n\n      }\n\n    ]\n\n  }\n\n]\n```\n**The `output` array often has more than one item in it!** It can contain tool calls, data about reasoning tokens generated by [reasoning models](https://developers.openai.com/api/docs/guides/reasoning), and other items. It is not safe to assume that the model’s text output is present at `output[0].content[0].text`.\nSome of our [official SDKs](https://developers.openai.com/api/docs/libraries) include an `output_text` property on model responses for convenience, which aggregates all text outputs from the model into a single string. This may be useful as a shortcut to access text output from the model.\nIn addition to plain text, you can also have the model return structured data in JSON format—this feature is called [**Structured Outputs**](https://developers.openai.com/api/docs/guides/structured-outputs).\n## Prompt engineering\n**Prompt engineering** is the process of writing effective instructions for a model, such that it consistently generates content that meets your requirements.\nBecause the content generated from a model is non-deterministic, prompting to get your desired output is a mix of art and science. However, you can apply techniques and best practices to get good results consistently.\nSome prompt engineering techniques work with every model, like using message roles. But different models might need to be prompted differently to produce the best results. Even different snapshots of models within the same family could produce different results. As you build more complex applications, we strongly recommend:\n-   Pinning your production applications to specific [model snapshots](https://developers.openai.com/api/docs/models) (like `gpt-5.5-2026-04-23` for example) to ensure consistent behavior\n-   Building tests and evaluation suites that measure prompt behavior so you can monitor performance as you iterate, or when you change and upgrade model versions\nNow, let’s examine some tools and techniques available to you to construct prompts.\n\n## Choosing models and APIs\nOpenAI has many different [models](https://developers.openai.com/api/docs/models) and several APIs to choose from. [Reasoning models](https://developers.openai.com/api/docs/guides/reasoning), like [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra), behave differently from chat models and respond better to different prompts. One important note is that reasoning models perform better and demonstrate higher intelligence when used with the Responses API.\nIf you’re building any text generation app, we recommend using the Responses API over the older Chat Completions API. And if you’re using a reasoning model, it’s especially useful to [migrate to Responses](https://developers.openai.com/api/docs/guides/migrate-to-responses).\n"
+            }
+          ],
+          "isError": false
+        }
+      },
+      "manifest": {
+        "schemaVersion": 1,
+        "producerVersion": "3.7.1",
+        "sourceUrl": "https://platform.openai.com/docs/guides/text",
+        "result": "complete",
+        "runId": 51714186306,
+        "runAttempt": 1,
+        "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+        "payload": {
+          "file": "pages.ndjson",
+          "bytes": 10287,
+          "records": 1,
+          "sha256": "5267cf3b185fd9eb26d4b621287127fffe516b86e927c81612a852fe4b8c7687"
+        },
+        "summary": {
+          "rejections": [
+            {
+              "count": 33,
+              "rejection": {
+                "check": "scope",
+                "scope": "subpages"
+              }
+            },
+            {
+              "count": 12,
+              "rejection": {
+                "check": "llms-companion"
+              }
+            }
+          ],
+          "reason": "max-pages",
+          "outcomes": {
+            "stored": 1
+          },
+          "failures": []
+        }
+      }
+    }
+  },
+  "rawEvidence": {
+    "path": "/var/folders/v4/tghlx1zj31121ls7_3d5h28m0000gn/T/docs-collection-recovery-acceptance-709belpm/evidence-20261225T030839574180.json",
+    "sha256": "51a84708100e352277d5653ae935badcb6c67531cd3eab401b3f7bc38ceb2c18"
+  },
+  "verificationNote": "The source redirects to developers.openai.com. Read and search were verified against the stored canonical page URL, while the requested source URL remains in version settings.",
+  "validation": {
+    "lint": "passed",
+    "typecheck": "passed; incremental cache cleared",
+    "build": "passed",
+    "suiteWithoutPipelineClient": {
+      "passed": 2060,
+      "skipped": 3,
+      "todo": 3
+    },
+    "PipelineClientUnitTests": {
+      "passed": 14,
+      "workerCasesSkipped": 5
+    },
+    "preexistingWorkerTimeouts": 4,
+    "review": {
+      "standards": "no remaining blocking findings",
+      "spec": "no remaining blocking findings; dedicated last-published timestamp is not implemented"
+    },
+    "networkFaultInjection": [
+      "api-503",
+      "stream-reset",
+      "idle-timeout",
+      "short-eof",
+      "delivery-round-exhaustion",
+      "metadata-round-exhaustion",
+      "missing-local-zip-import-retry"
+    ]
+  }
+}

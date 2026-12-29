@@ -1,8 +1,10 @@
+import { load } from "cheerio";
 import { GreedySplitter } from "../../splitter/GreedySplitter";
 import { SemanticMarkdownSplitter } from "../../splitter/SemanticMarkdownSplitter";
 import type { AppConfig } from "../../utils/config";
 import { logger } from "../../utils/logger";
 import { MimeTypeUtils } from "../../utils/mimeTypeUtils";
+import { isAuthenticationPage } from "../failures";
 import type { ManagedBrowser } from "../fetcher/ManagedBrowser";
 import type { ContentFetcher, RawContent } from "../fetcher/types";
 import { HtmlCheerioParserMiddleware } from "../middleware/HtmlCheerioParserMiddleware";
@@ -117,6 +119,27 @@ export class HtmlPipeline extends BasePipeline {
     const chunks = await this.greedySplitter.splitText(
       typeof context.content === "string" ? context.content : "",
     );
+    // An optional render can degrade to fetched HTML only when extraction
+    // produced usable text. Empty application shells still fail closed.
+    const body = context.warnings?.length ? load(contentString)("body") : undefined;
+    body?.find("script, style, noscript, svg, img").remove();
+    const application = body?.find("#root, #app, #__next, [data-reactroot]").first();
+    const staticText =
+      (application?.length ? application.text() : body?.text())?.trim() ?? "";
+    const placeholder = /^(?:(?:loading|please wait|加载中|正在加载)[\s.。…!！]*)$/i.test(
+      staticText,
+    );
+    if (
+      context.warnings?.length &&
+      (!chunks.some((chunk) => chunk.content.trim()) ||
+        !staticText ||
+        placeholder ||
+        isAuthenticationPage(contentString))
+    ) {
+      context.errors.push(...context.warnings);
+      context.warnings = [];
+      chunks.length = 0;
+    }
 
     return {
       title: context.title,
@@ -124,6 +147,7 @@ export class HtmlPipeline extends BasePipeline {
       textContent: context.content,
       links: context.links,
       errors: context.errors,
+      ...(context.warnings?.length ? { warnings: context.warnings } : {}),
       chunks,
     };
   }

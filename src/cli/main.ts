@@ -16,6 +16,7 @@ import { reportCliError } from "./output";
 import {
   closeActiveBackend,
   getActiveAppServer,
+  getActiveCollectionAbort,
   getActiveMcpStdioServer,
   setActiveAppServer,
   setActiveMcpStdioServer,
@@ -27,6 +28,11 @@ let isShuttingDown = false;
  * Graceful shutdown handler for SIGINT
  */
 const sigintHandler = async (): Promise<void> => {
+  const collection = getActiveCollectionAbort();
+  if (collection) {
+    collection.abort();
+    return;
+  }
   if (isShuttingDown) return;
   isShuttingDown = true;
 

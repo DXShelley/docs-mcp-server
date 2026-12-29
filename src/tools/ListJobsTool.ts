@@ -65,6 +65,10 @@ export class ListJobsTool {
             : undefined,
         updatedAt: job.updatedAt?.toISOString(),
         errorMessage: job.errorMessage ?? undefined,
+        phase: job.phase,
+        attempt: job.attempt,
+        importProgress: job.importProgress,
+        failure: job.failure,
       };
     });
 

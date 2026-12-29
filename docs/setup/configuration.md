@@ -115,8 +115,21 @@ These variables are not settings in the config file:
 | `LOG_LEVEL` | `ERROR`, `WARN`, `INFO` or `DEBUG`. Without it, commands log at `INFO` in a terminal and `ERROR` otherwise. `--verbose` and `--quiet` win over it, and a server on stdio logs errors only. |
 | `OPENAI_API_KEY` and other provider credentials | Credentials of the embedding provider. See [Embedding Models](../guides/embedding-models.md#provider-credentials). |
 | `GITHUB_TOKEN`, `GH_TOKEN` | GitHub token for private repositories (see [GitHub Authentication](#github-authentication)). |
+| `DOCS_MCP_GITHUB_COLLECTION_TOKEN` | 专用于 GitHub runner 采集的 fine-grained PAT，仅授权一个采集仓库的 `Actions: write`。只由执行任务的服务进程读取，不进入配置文件、配置显示、事件或产物；不使用来源仓库的 `GITHUB_TOKEN` 或 `GH_TOKEN`。 |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Path to a Chromium executable to use for browser rendering. When it is set and the file exists, the server does not install Playwright's Chromium. |
 | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | Set to `1` to skip the automatic Chromium install on startup. |
+
+### GitHub runner 采集
+
+`githubCollection.repository` 和 `githubCollection.ref` 均为空时禁用。启用时同时设置仓库 `owner/repository` 和固定的受保护发布 tag；`refs/tags/` 前缀可省略。配置引用 tag 名称，不接受 branch ref。设置错误时明确报告配置问题。
+
+```yaml
+githubCollection:
+  repository: DXShelley/docs-mcp-server
+  ref: collection-v1-20261224.1
+```
+
+也可通过 `DOCS_MCP_GITHUB_COLLECTION_REPOSITORY`、`DOCS_MCP_GITHUB_COLLECTION_REF` 设置。执行任务的部署进程从 secret 管理器或环境读取 `DOCS_MCP_GITHUB_COLLECTION_TOKEN`；缺少凭据时报告 `GITHUB_CONFIG`，不把普通来源访问凭据发送给 runner。远程 worker 模式在 worker 上配置，由它协调采集与本机索引。仓库默认分支和 tag 的安装要求见 [GitHub 采集](../infrastructure/github-collection.md)。
 
 ## Command-Line Flags
 

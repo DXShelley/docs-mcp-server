@@ -1,0 +1,571 @@
+{
+  "recordedAt": "2026-12-24T12:27:29.050Z",
+  "environment": {
+    "platform": "Windows 10.0.19045 x64",
+    "node": "v24.19.0"
+  },
+  "consumerVersion": "4.0.0",
+  "collectorRef": "collection-v1-20261224.1",
+  "collectorSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+  "full": {
+    "startedAt": "2026-12-24T12:16:01.473Z",
+    "success": false,
+    "files": 199,
+    "fileStatus": {
+      "passed": 174,
+      "failed": 22,
+      "skipped": 3
+    },
+    "passed": 1940,
+    "failed": 75,
+    "skipped": 23,
+    "todo": 3
+  },
+  "previousFull": {
+    "startedAt": "2026-12-24T11:53:12.334Z",
+    "success": false,
+    "files": 199,
+    "fileStatus": {
+      "passed": 178,
+      "failed": 18,
+      "skipped": 3
+    },
+    "passed": 1970,
+    "failed": 48,
+    "skipped": 19,
+    "todo": 3
+  },
+  "focusedTestsInLatestFullRun": {
+    "passed": 407,
+    "failed": 0
+  },
+  "focused": {
+    "startedAt": "2026-12-24T12:04:15.139Z",
+    "success": true,
+    "files": 17,
+    "fileStatus": {
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0
+    },
+    "passed": 407,
+    "failed": 0,
+    "skipped": 5,
+    "todo": 0,
+    "excludedPattern": "^Interrupted jobs on a shared store",
+    "suites": [
+      {
+        "file": "test/github-collection-e2e.test.ts",
+        "passed": 17,
+        "skipped": 0
+      },
+      {
+        "file": "test/job-recovery-e2e.test.ts",
+        "passed": 16,
+        "skipped": 5
+      },
+      {
+        "file": "test/refresh-pipeline-e2e.test.ts",
+        "passed": 25,
+        "skipped": 0
+      },
+      {
+        "file": "test/version-publication-e2e.test.ts",
+        "passed": 5,
+        "skipped": 0
+      },
+      {
+        "file": "src/pipeline/PipelineManager.test.ts",
+        "passed": 60,
+        "skipped": 0
+      },
+      {
+        "file": "src/store/applyMigrations.test.ts",
+        "passed": 25,
+        "skipped": 0
+      },
+      {
+        "file": "src/store/CollectionStore.test.ts",
+        "passed": 8,
+        "skipped": 0
+      },
+      {
+        "file": "src/store/DocumentManagementService.test.ts",
+        "passed": 34,
+        "skipped": 0
+      },
+      {
+        "file": "src/store/DocumentStore.test.ts",
+        "passed": 75,
+        "skipped": 0
+      },
+      {
+        "file": "src/tools/GetJobInfoTool.test.ts",
+        "passed": 4,
+        "skipped": 0
+      },
+      {
+        "file": "src/tools/ListJobsTool.test.ts",
+        "passed": 6,
+        "skipped": 0
+      },
+      {
+        "file": "src/utils/config.test.ts",
+        "passed": 48,
+        "skipped": 0
+      },
+      {
+        "file": "src/pipeline/collection/artifact.test.ts",
+        "passed": 17,
+        "skipped": 0
+      },
+      {
+        "file": "src/pipeline/collection/GitHubCollectionClient.test.ts",
+        "passed": 47,
+        "skipped": 0
+      },
+      {
+        "file": "src/pipeline/collection/types.test.ts",
+        "passed": 8,
+        "skipped": 0
+      },
+      {
+        "file": "src/pipeline/trpc/router.test.ts",
+        "passed": 5,
+        "skipped": 0
+      },
+      {
+        "file": "src/web/client/pages/jobs/JobCard.test.tsx",
+        "passed": 7,
+        "skipped": 0
+      }
+    ]
+  },
+  "fullRunFailures": [
+    {
+      "file": "scripts/release/ai-release-notes.test.ts",
+      "tests": []
+    },
+    {
+      "file": "test/base-path-e2e.test.ts",
+      "tests": []
+    },
+    {
+      "file": "test/cli-e2e.test.ts",
+      "tests": [
+        {
+          "name": "CLI E2E should fail on unknown command",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E should fail on unknown argument",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E reports a failing command without the help or a stack trace",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E shows the stack of a startup configuration error with --verbose",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E exits with 1 when a command reports its own failure",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E refuses to scrape an existing version unless --replace is given",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E prints a warning instead of success when a scrape stores no documents",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "CLI E2E when Chromium cannot start fails a playwright scrape instead of indexing the unrendered page",
+          "diagnostic": "AssertionError: expected '' to contain 'Playwright could not render file:///E…'"
+        },
+        {
+          "name": "CLI E2E when Chromium cannot start indexes the page as fetched in an auto scrape",
+          "diagnostic": "AssertionError: expected 1 to be +0 // Object.is equality"
+        },
+        {
+          "name": "CLI E2E against a worker removes a version a worker is scraping, cancelling the job first",
+          "diagnostic": "AssertionError: Successfully removed slow@1.0."
+        },
+        {
+          "name": "CLI E2E against a worker shows only its own job while the worker runs another client's",
+          "diagnostic": "AssertionError: Successfully scraped 1 pages"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally 'list' prints what a local run prints for the same store",
+          "diagnostic": "AssertionError: Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally 'search' prints what a local run prints for the same store",
+          "diagnostic": "AssertionError: Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally 'find-version' prints what a local run prints for the same store",
+          "diagnostic": "AssertionError: Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally refresh shows the same progress and summary",
+          "diagnostic": "AssertionError: Successfully refreshed 1 pages"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally remove prints the same and removes the version from either store",
+          "diagnostic": "AssertionError: Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94"
+        },
+        {
+          "name": "CLI E2E against a worker the same remotely as locally compact reclaims the space a removed version left in the store it runs on",
+          "diagnostic": "AssertionError: Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\\win\\async.c, line 94"
+        }
+      ]
+    },
+    {
+      "file": "test/fetch-url-overlap-e2e.test.ts",
+      "tests": []
+    },
+    {
+      "file": "test/job-recovery-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Interrupted jobs on a shared store scrapes the version again to the end when the next worker recovers jobs",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Interrupted jobs on a shared store leaves the crashed job to the next worker when a local scrape runs first",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Interrupted jobs on a shared store marks the version failed when the next worker does not recover jobs",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Interrupted jobs on a shared store marks the version failed when web starts on the store",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Interrupted jobs on a shared store leaves the job of a live worker running when web starts on the store",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        }
+      ]
+    },
+    {
+      "file": "test/local-file-gitignore-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Local .gitignore filtering E2E prunes the contents of a symlinked directory a directory-only rule names",
+          "diagnostic": "AssertionError: expected \"readdir\" to be called with arguments: [ Array(1) ]"
+        }
+      ]
+    },
+    {
+      "file": "test/local-file-pdf-e2e.test.ts",
+      "tests": [
+        {
+          "name": "LocalFileStrategy - PDF in mounted directory (issue #394) indexes a PDF sitting next to .txt/.md in a directory served via file://",
+          "diagnostic": "AssertionError: notes.txt should be processed: expected undefined to be truthy"
+        }
+      ]
+    },
+    {
+      "file": "test/local-file-refresh-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Local file refresh E2E picks up new, modified and deleted files",
+          "diagnostic": "AssertionError: expected [ …(3) ] to deeply equal [ …(3) ]"
+        },
+        {
+          "name": "Local file refresh E2E leaves unchanged files alone",
+          "diagnostic": "AssertionError: expected undefined to be 'unchanged' // Object.is equality"
+        },
+        {
+          "name": "Local file refresh E2E leaves out hidden files, symlinks and hidden archive entries by default",
+          "diagnostic": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]"
+        },
+        {
+          "name": "Local file refresh E2E enters folders and archives that include patterns do not name",
+          "diagnostic": "AssertionError: expected [ …(3) ] to deeply equal [ …(3) ]"
+        },
+        {
+          "name": "Local file refresh E2E deletes files inside a folder that a new exclude pattern names",
+          "diagnostic": "AssertionError: expected [ …(2) ] to deeply equal [ …(2) ]"
+        },
+        {
+          "name": "Local file refresh E2E deletes hidden files once hidden files are no longer included",
+          "diagnostic": "AssertionError: expected [ …(3) ] to deeply equal [ …(3) ]"
+        },
+        {
+          "name": "Local file refresh E2E deletes files reached through a symlink once symlinks are no longer followed",
+          "diagnostic": "AssertionError: expected [ …(3) ] to deeply equal [ …(3) ]"
+        }
+      ]
+    },
+    {
+      "file": "test/mcp-http-e2e.test.ts",
+      "tests": [
+        {
+          "name": "MCP HTTP server E2E renders the web UI in a browser at the root, including a deep link",
+          "diagnostic": "browserType.launch: Executable doesn't exist at C:\\Users\\25433\\AppData\\Local\\ms-playwright\\chromium-1260\\chrome-win64\\chrome.exe"
+        }
+      ]
+    },
+    {
+      "file": "test/mcp-stdio-e2e.test.ts",
+      "tests": [
+        {
+          "name": "MCP stdio server E2E should start, respond to initialize with the built-in instructions, and list tools",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E serves a client on protocol revision 2026-07-28",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E should report the configured server name, title and instructions on initialize",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E should handle shutdown gracefully",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E rejects scrape_docs for an existing version and names the replace argument",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E 'mcp' leaves a version another process is running alone in read-only mode",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E 'the default command' leaves a version another process is running alone in read-only mode",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "MCP stdio server E2E scrapes, searches and removes through a remote worker",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        }
+      ]
+    },
+    {
+      "file": "test/read-only-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Read-only server E2E searches a store a worker is using without writing to it",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Read-only server E2E refuses writes through the API of the default command",
+          "diagnostic": "Error: Server startup timed out. Output: "
+        },
+        {
+          "name": "Read-only server E2E refuses to start while a migration is pending",
+          "diagnostic": "AssertionError: expected '' to contain 'pending migration'"
+        },
+        {
+          "name": "Read-only server E2E refuses to start on a store that does not exist yet",
+          "diagnostic": "AssertionError: expected '' to contain 'No database at'"
+        }
+      ]
+    },
+    {
+      "file": "test/remote-worker-e2e.test.ts",
+      "tests": []
+    },
+    {
+      "file": "test/scrape-patterns-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Scrape patterns E2E a local folder indexes a root folder named like a default exclusion",
+          "diagnostic": "AssertionError: expected [ Array(1) ] to deeply equal [ Array(1) ]"
+        }
+      ]
+    },
+    {
+      "file": "test/telemetry-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Telemetry E2E should log 'user preference' when DOCS_MCP_TELEMETRY=false",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "Telemetry E2E should log 'no API key' when DOCS_MCP_TELEMETRY=true but no API key",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "Telemetry E2E should respect --no-telemetry CLI flag",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        }
+      ]
+    },
+    {
+      "file": "test/vector-search-e2e.test.ts",
+      "tests": [
+        {
+          "name": "Vector search E2E returns the page that contains a phrase from its text",
+          "diagnostic": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality"
+        },
+        {
+          "name": "Vector search E2E finds the page a query is about when it matches no keyword",
+          "diagnostic": "AssertionError: expected [ …(3) ] to include 'file://C:\\Users\\25433\\AppData\\Local\\T…'"
+        },
+        {
+          "name": "Vector search E2E searches an indexed version when exactMatch is set",
+          "diagnostic": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality"
+        }
+      ]
+    },
+    {
+      "file": "src/pipeline/PipelineClient.test.ts",
+      "tests": [
+        {
+          "name": "PipelineClient against a worker settles a wait for a job that finished before the wait began",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "PipelineClient against a worker rejects a wait for a job the worker no longer knows",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        },
+        {
+          "name": "PipelineClient against a worker forwards the overwrite intent, so the new job replaces the one in flight",
+          "diagnostic": "Error: Job not found: 9031c358-712e-4ace-a6cd-97f09e715ee5. The worker no longer knows it; it may have been cleared or the worker restarted."
+        },
+        {
+          "name": "PipelineClient against a worker relays the worker's conflict and not-found errors with their code and message",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        }
+      ]
+    },
+    {
+      "file": "src/services/backend.test.ts",
+      "tests": [
+        {
+          "name": "openBackend local reports the jobs its pipeline runs to telemetry",
+          "diagnostic": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-XlVbcH '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-XlVbcH'"
+        },
+        {
+          "name": "openBackend local hands a changed embedding model to the handler and opens anyway",
+          "diagnostic": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-rK04HC '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-rK04HC'"
+        }
+      ]
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "tests": [
+        {
+          "name": "ScraperAccessPolicy permits access under an allowed root whose path contains a hidden ancestor",
+          "diagnostic": "AccessPolicyError: file:///srv/.config/docs/guide.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+        },
+        {
+          "name": "ScraperAccessPolicy still blocks hidden segments below the allowed root and states the rule",
+          "diagnostic": "Error: expected [Function] to throw error matching /hidden path segment.*configuration\\.…/s but got 'file:///srv/.config/docs/.git/HEAD is…'"
+        },
+        {
+          "name": "ScraperAccessPolicy blocks symlink access by default and states the rule",
+          "diagnostic": "Error: promise resolved \"{ filePath: 'docs/link.md', …(2) }\" instead of rejecting"
+        },
+        {
+          "name": "ScraperAccessPolicy validates archive members against the backing archive path",
+          "diagnostic": "AccessPolicyError: file:///allowed/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+        },
+        {
+          "name": "temp-archive bypass scoping permits a downloaded archive temp file when its dir is supplied as a bypass root",
+          "diagnostic": "AccessPolicyError: file:///tmp/dl/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+        },
+        {
+          "name": "file access diagnostics keeps allowed root paths out of the out-of-root error but logs them",
+          "diagnostic": "AssertionError: expected false to be true // Object.is equality"
+        },
+        {
+          "name": "file access diagnostics does not warn about internal bypass roots that do not resolve",
+          "diagnostic": "Error: promise rejected \"AccessPolicyError: file:///srv/allowed/re… { isRetryable: false }\" instead of resolving"
+        },
+        {
+          "name": "expandConfiguredRoot expands a root token to its directory, or to null when that cannot resolve",
+          "diagnostic": "AssertionError: $DOCUMENTS with home \"/home/tester\": expected 'E:\\home\\tester\\Documents' to be '/home/tester/Documents' // Object.is equality"
+        }
+      ]
+    },
+    {
+      "file": "src/utils/paths.test.ts",
+      "tests": [
+        {
+          "name": "paths utilities resolveStorePath returns an explicit storePath over a legacy store and creates it",
+          "diagnostic": "AssertionError: expected 'E:\\explicit\\custom\\path' to be '/explicit/custom/path' // Object.is equality"
+        },
+        {
+          "name": "paths utilities resolveStorePath should handle relative paths in storePath",
+          "diagnostic": "AssertionError: expected 'E:\\sunway\\git\\personal\\docs-mcp-serve…' to be 'E:\\sunway\\git\\personal\\docs-mcp-serve…' // Object.is equality"
+        }
+      ]
+    },
+    {
+      "file": "src/store/VectorIndex.test.ts",
+      "tests": [
+        {
+          "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: adding the params",
+          "diagnostic": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-dtp1vk '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-dtp1vk'"
+        },
+        {
+          "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: removing the params",
+          "diagnostic": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-e78Jei '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-e78Jei'"
+        },
+        {
+          "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: changing a document param",
+          "diagnostic": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-Qo7LgI '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-Qo7LgI'"
+        }
+      ]
+    },
+    {
+      "file": "src/scraper/utils/gitignore.test.ts",
+      "tests": [
+        {
+          "name": "GitignoreFilter matches git 'nested rules in a directory whose nam…'",
+          "diagnostic": "Error: ENOENT: no such file or directory, mkdir 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-7jgIIZ\\case-fyQEI0\\we[i]rd*dir'"
+        },
+        {
+          "name": "GitignoreFilter matches git 'non-space trailing whitespace and BOMs'",
+          "diagnostic": "Error: ENOENT: no such file or directory, open 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-7jgIIZ\\case-Lb4YZR\\literal\t'"
+        },
+        {
+          "name": "GitignoreFilter matches git agrees across 200 generated rule combinations",
+          "diagnostic": "Error: STACK_TRACE_ERROR"
+        }
+      ]
+    },
+    {
+      "file": "src/scraper/strategies/LocalFileStrategy.test.ts",
+      "tests": [
+        {
+          "name": "LocalFileStrategy decodes percent-encoded spaces in directory and file URLs",
+          "diagnostic": "ScrapeCompletionError: Invalid URL"
+        },
+        {
+          "name": "LocalFileStrategy respectGitignore judges an entry that cannot be looked at by its path alone",
+          "diagnostic": "AssertionError: expected [ 'file:///testdir/ignored.md', …(2) ] to deeply equal [ 'file:///testdir/keep.md', …(1) ]"
+        }
+      ]
+    }
+  ],
+  "followUp": {
+    "fullRunPredatesFinalFixes": false,
+    "fixedAndFocusedPassed": [
+      "existing-version resolution superseded an active collection",
+      "429 browser fixture isolation"
+    ],
+    "baselineReproduced": {
+      "file": "src/pipeline/PipelineClient.test.ts",
+      "group": "PipelineClient against a worker",
+      "failures": 4,
+      "diagnostics": [
+        "three timeouts",
+        "one job not found"
+      ]
+    },
+    "otherFullRunFailures": "Not individually reproduced on baseline; do not classify all as pre-existing.",
+    "linuxConsumerCI": "See this release's pull request checks; previous collector CI does not cover the consumer diff.",
+    "targetDeployment": "Not performed, explicitly deferred by user on 2026-12-24."
+  }
+}

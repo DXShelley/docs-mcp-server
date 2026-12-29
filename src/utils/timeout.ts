@@ -1,11 +1,24 @@
 /**
- * Waits for an operation, rejecting if it takes longer than the given time.
- * The operation itself keeps running; only the wait is bounded.
- *
- * @param operation - The promise to wait for.
- * @param timeoutMs - How long to wait, in milliseconds.
- * @param description - Names the operation in the timeout error.
- * @returns The operation's result.
+ * Identifies a deadline failure separately from a policy or navigation error.
+ */
+export class OperationTimeoutError extends Error {
+  /**
+   * Creates a typed deadline error without parsing human-readable messages.
+   * @param description Operation name.
+   * @param timeoutMs Elapsed deadline in milliseconds.
+   */
+  constructor(description: string, timeoutMs: number) {
+    super(`${description} timed out after ${timeoutMs}ms`);
+    this.name = "OperationTimeoutError";
+  }
+}
+
+/**
+ * Bounds the wait for an operation without changing its result.
+ * @param operation The operation to await.
+ * @param timeoutMs Deadline in milliseconds.
+ * @param description Operation name for diagnostics.
+ * @returns The operation's result before the deadline.
  */
 export async function withTimeout<T>(
   operation: Promise<T>,
@@ -18,7 +31,7 @@ export async function withTimeout<T>(
       operation,
       new Promise<T>((_resolve, reject) => {
         timeout = setTimeout(() => {
-          reject(new Error(`${description} timed out after ${timeoutMs}ms`));
+          reject(new OperationTimeoutError(description, timeoutMs));
         }, timeoutMs);
       }),
     ]);

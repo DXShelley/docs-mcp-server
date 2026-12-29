@@ -1,3 +1,5 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { Chunk } from "../../splitter/types";
 import { type AppConfig, loadConfig } from "../../utils/config";
@@ -227,21 +229,13 @@ describe("BaseScraperStrategy", () => {
       expect(eventFor(run.events, seed)?.deleted).toBeUndefined();
     });
 
-    it("treats a tracked start URL that is now missing as a deletion", async () => {
-      const run = await crawl(
-        { [ROOT]: notFound() },
-        { initialQueue: [stored(ROOT, 123, { depth: 0 })] },
-      );
-
-      expect(run.events).toEqual([
-        expect.objectContaining({
-          currentUrl: ROOT,
-          outcome: PageOutcome.Absent,
-          deleted: true,
-          pageId: 123,
-          result: null,
-        }),
-      ]);
+    it("fails a missing tracked start URL so a refresh cannot publish an empty index", async () => {
+      await expect(
+        crawl(
+          { [ROOT]: notFound() },
+          { initialQueue: [stored(ROOT, 123, { depth: 0 })] },
+        ),
+      ).rejects.toThrow("Root page not found");
     });
 
     it("does not fail a refresh when a tracked start URL becomes unprocessable", async () => {
@@ -325,6 +319,32 @@ describe("BaseScraperStrategy", () => {
   });
 
   describe("failure-rate threshold", () => {
+    it("treats ordinary missing children as absent without making collection incomplete", async () => {
+      const run = await crawl(
+        (item) => (item.depth === 0 ? page(children(20)) : notFound()),
+        { ignoreErrors: true },
+        { abortOnFailureRate: 0 },
+      );
+      const summary = await run.done;
+      expect(summary.completion?.failures).toEqual([]);
+      expect(summary.completion?.outcomes.absent).toBe(20);
+    });
+
+    it("reports ignored child errors below the threshold as incomplete", async () => {
+      const run = await crawl(
+        { [ROOT]: page([`${ROOT}broken`]), [`${ROOT}broken`]: new Error("parse failed") },
+        { ignoreErrors: true },
+      );
+      expect((await run.done).completion).toMatchObject({
+        reason: "failed",
+        failures: [{ code: "UNKNOWN" }],
+      });
+    });
+
+    it("reports a parser that returned no chunks and an error as incomplete", async () => {
+      const run = await crawl({ [ROOT]: page([], { pipelineFailed: true }) });
+      expect((await run.done).completion?.failures).toMatchObject([{ code: "PARSE" }]);
+    });
     /** A root linking `total` children, the first `failures` of which throw. */
     const siteWithFailures =
       (total: number, failures: number): Responder =>
@@ -697,9 +717,9 @@ describe("BaseScraperStrategy", () => {
       // scope as continuations of the accepted scrape, but a link the archive
       // content points outside its own root must stay out of the queue.
       const archive = "https://example.com/docs.zip";
-      const roots = ["/tmp/scraper-docs.zip"];
-      const member = "file:///tmp/scraper-docs.zip/guide.md";
-      const nested = "file:///tmp/scraper-docs.zip/api.md";
+      const roots = [path.resolve("archive-fixture.zip")];
+      const member = pathToFileURL(path.join(roots[0], "guide.md")).href;
+      const nested = pathToFileURL(path.join(roots[0], "api.md")).href;
       const run = await crawl(
         {
           [archive]: empty({

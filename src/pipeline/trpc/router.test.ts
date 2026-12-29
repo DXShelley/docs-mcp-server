@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventBusService } from "../../events/EventBusService";
 import type { ScraperOptions } from "../../scraper/types";
 import { DocumentManagementService } from "../../store/DocumentManagementService";
@@ -41,6 +41,29 @@ describe("pipelineRouter", () => {
   afterEach(async () => {
     await manager.stop();
     await store.shutdown();
+  });
+
+  it("returns collection checkpoints unchanged through both query procedures", async () => {
+    const id = await manager.enqueueScrapeJob("x", null, OPTIONS);
+    const old = await manager.getJob(id);
+    if (!old) throw new Error("Expected queued job");
+    expect((await caller.getJob({ id }))?.phase).toBeUndefined();
+    const fields = {
+      phase: "importing",
+      attempt: 1,
+      importProgress: { pagesProcessed: 2, pagesTotal: 3, chunksIndexed: 8 },
+      failure: {
+        code: "EMBEDDING",
+        stage: "import",
+        retryable: true,
+        message: "Retry import.",
+      },
+    } as const;
+    const job = { ...old, ...fields };
+    vi.spyOn(manager, "getJob").mockResolvedValueOnce(job);
+    vi.spyOn(manager, "getJobs").mockResolvedValueOnce([job]);
+    expect(await caller.getJob({ id })).toMatchObject(fields);
+    expect((await caller.getJobs()).jobs).toEqual([job]);
   });
 
   /** Seeds a completed version with one page and the options it was scraped with. */

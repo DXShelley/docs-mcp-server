@@ -122,6 +122,9 @@ describe("Database Migrations", () => {
     expect(tableNames).toContain("libraries");
     expect(tableNames).toContain("metadata");
     expect(tableNames).toContain("pages");
+    expect(tableNames).toContain("collection_jobs");
+    expect(tableNames).toContain("collection_pages");
+    expect(tableNames).toContain("collection_chunks");
 
     // Check columns for 'documents'
     const documentsColumns = db.prepare("PRAGMA table_info(documents);").all();
@@ -657,6 +660,71 @@ describe("Database Migrations", () => {
           .all(term);
       expect(matches("revised")).toEqual([{ rowid: docId }]);
       expect(matches("original")).toEqual([]);
+    });
+  });
+
+  describe("021 collection staging", () => {
+    async function preparePre021() {
+      await applyMigrations(db);
+      db.exec(`DROP TRIGGER collection_cancel_before_version_delete;
+        DROP TABLE collection_chunks;
+        DROP TABLE collection_pages;
+        DROP TABLE collection_jobs;
+        DELETE FROM _schema_migrations WHERE id = '021-add-collection-staging.sql';
+        INSERT INTO libraries(name, display_name) VALUES ('kept', 'Kept');
+        INSERT INTO versions(library_id, name) VALUES (1, '1');
+        INSERT INTO pages(version_id, url, title) VALUES (1, 'https://example.com/kept', 'Kept');`);
+      db.prepare(
+        "INSERT INTO documents(page_id, content, metadata, sort_order, embedding) VALUES (1, 'Preserved searchable text', '{}', 0, ?)",
+      ).run(Buffer.from(new Float32Array(1536).fill(0.1).buffer));
+    }
+    function publishedRows() {
+      return {
+        pages: db.prepare("SELECT * FROM pages").all(),
+        documents: db.prepare("SELECT * FROM documents").all(),
+        fts: db
+          .prepare(
+            "SELECT rowid FROM documents_fts WHERE documents_fts MATCH 'Preserved'",
+          )
+          .all(),
+        vectors: db.prepare("SELECT rowid, embedding FROM documents_vec").all(),
+        schema: db
+          .prepare(
+            "SELECT name, sql FROM sqlite_master WHERE tbl_name IN ('pages', 'documents', 'documents_fts', 'documents_vec') ORDER BY name",
+          )
+          .all(),
+      };
+    }
+    it("adds isolated staging while preserving existing body, FTS and vectors", async () => {
+      await preparePre021();
+      const before = publishedRows();
+      await applyMigrations(db);
+      expect(publishedRows()).toEqual(before);
+      expect(db.prepare("SELECT * FROM collection_jobs").all()).toEqual([]);
+    });
+    it("rolls back every new table if the final staging step fails", async () => {
+      await preparePre021();
+      const before = publishedRows();
+      const originalExec = db.exec.bind(db);
+      vi.spyOn(db, "exec").mockImplementation((sql: string) => {
+        if (sql.includes("CREATE TRIGGER collection_cancel_before_version_delete"))
+          throw new Error("injected staging migration failure");
+        return originalExec(sql);
+      });
+      await expect(applyMigrations(db)).rejects.toThrow(
+        "Migration failed: 021-add-collection-staging.sql",
+      );
+      expect(publishedRows()).toEqual(before);
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'collection_%'").all(),
+      ).toEqual([]);
+      expect(
+        db
+          .prepare(
+            "SELECT id FROM _schema_migrations WHERE id = '021-add-collection-staging.sql'",
+          )
+          .get(),
+      ).toBeUndefined();
     });
   });
 

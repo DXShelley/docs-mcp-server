@@ -37,6 +37,14 @@ import {
 
 const SOURCE_URL = "https://example.com/docs";
 
+/** A successful scraper summary, including the completeness used by staged jobs. */
+function completedScrape() {
+  return {
+    rejections: [],
+    completion: { reason: "queue-exhausted" as const, outcomes: {}, failures: [] },
+  };
+}
+
 /** Moves the clock an hour ahead, so everything written so far looks abandoned. */
 function anHourLater() {
   vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 60 * 60_000 });
@@ -176,7 +184,7 @@ describe("PipelineManager", () => {
           signal?.addEventListener("abort", () => resolve(), { once: true });
         });
       }
-      return { rejections: [] };
+      return completedScrape();
     });
     return release;
   }
@@ -199,7 +207,7 @@ describe("PipelineManager", () => {
     );
     scrape.mockImplementationOnce(async (_options, onProgress) => {
       await onProgress(storedPage());
-      return { rejections: [] };
+      return completedScrape();
     });
     return { writing: writing.promise, release: gate.resolve };
   }
@@ -272,7 +280,7 @@ describe("PipelineManager", () => {
 
     scrape = vi
       .spyOn(ScraperService.prototype, "scrape")
-      .mockResolvedValue({ rejections: [] });
+      .mockResolvedValue(completedScrape());
     statusEvents = [];
     eventBus.on(EventType.JOB_STATUS_CHANGE, (job) => {
       statusEvents.push(job);
@@ -641,6 +649,10 @@ describe("PipelineManager", () => {
       // With room for both, the new job could otherwise start next to the old one
       manager = createManager({ concurrency: 2 });
       const write = holdPageWrite();
+      scrape.mockImplementation(async (_options, onProgress) => {
+        await onProgress(storedPage("/replacement"));
+        return completedScrape();
+      });
       await manager.start();
       const firstId = await manager.enqueueScrapeJob(
         "libA",
@@ -659,7 +671,9 @@ describe("PipelineManager", () => {
       await manager.waitForJobCompletion(firstId);
 
       const versionId = await store.ensureVersion({ library: "libA", version: "1.0" });
-      expect(await store.getPagesByVersionId(versionId)).toEqual([]);
+      expect(
+        (await store.getPagesByVersionId(versionId)).map((page) => page.url),
+      ).toEqual([`${SOURCE_URL}/replacement`]);
     });
 
     it("keeps jobs for different versions of a library", async () => {
@@ -786,7 +800,7 @@ describe("PipelineManager", () => {
         for (const event of events) {
           await onProgress(event);
         }
-        return { rejections: [] };
+        return completedScrape();
       });
     }
 
@@ -894,7 +908,7 @@ describe("PipelineManager", () => {
         for (const event of events) {
           await onProgress(event);
         }
-        return { rejections: [] };
+        return completedScrape();
       });
     }
 
@@ -946,7 +960,9 @@ describe("PipelineManager", () => {
         pages: [{ url: `${SOURCE_URL}/gone`, depth: 1, etag: null }],
       });
       const [page] = await store.getPagesByVersionId(versionId);
-      vi.spyOn(store, "deletePage").mockRejectedValueOnce(new Error("Database error"));
+      vi.spyOn(store, "deleteStagedPage").mockImplementationOnce(() => {
+        throw new Error("Database error");
+      });
       scrapeReporting({
         ...progress(1, 1),
         currentUrl: `${SOURCE_URL}/gone`,
@@ -958,8 +974,10 @@ describe("PipelineManager", () => {
 
       const jobId = await manager.enqueueRefreshJob("libA", "1.0");
 
-      await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow("Database error");
-      expect((await manager.getJob(jobId))?.error?.message).toBe("Database error");
+      await expect(manager.waitForJobCompletion(jobId)).rejects.toThrow(
+        "Collection staging or indexing failed",
+      );
+      expect((await manager.getJob(jobId))?.failure?.code).toBe("INDEX");
       expect(await storedUrls("libA")).toEqual([`${SOURCE_URL}/gone`]);
     });
 
@@ -984,7 +1002,9 @@ describe("PipelineManager", () => {
 
       expect(await statusOf(jobId)).toBe(PipelineJobStatus.COMPLETED);
       for (const write of writes) expect(write).not.toHaveBeenCalled();
-      expect(await store.getPagesByVersionId(versionId)).toEqual([page]);
+      expect(await store.getPagesByVersionId(versionId)).toMatchObject([
+        { url: page?.url, etag: page?.etag },
+      ]);
     });
 
     it("stops a cancelled job at its next page without storing or reporting it", async () => {
@@ -996,7 +1016,7 @@ describe("PipelineManager", () => {
         const [job] = await manager.getJobs();
         if (job) await manager.cancelJob(job.id);
         await onProgress(storedPage());
-        return { rejections: [] };
+        return completedScrape();
       });
       await manager.start();
 
@@ -1128,8 +1148,11 @@ describe("PipelineManager", () => {
 
       const job = await manager.getJob(jobId);
       expect(job?.version).toBeNull();
-      expect(job?.scraperOptions).toMatchObject({ isRefresh: true, maxDepth: 2 });
-      const queue = job?.scraperOptions?.initialQueue ?? [];
+      await manager.start();
+      await manager.waitForJobCompletion(jobId);
+      const options = scrape.mock.calls[0]?.[0];
+      expect(options).toMatchObject({ isRefresh: true, maxDepth: 2 });
+      const queue = options?.initialQueue ?? [];
       expect(queue).toHaveLength(2);
       expect(queue).toEqual(
         expect.arrayContaining(

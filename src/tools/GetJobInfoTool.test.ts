@@ -63,6 +63,24 @@ describe("GetJobInfoTool", () => {
     expect(result.job?.error).toBeNull(); // Based on mockJob
   });
 
+  it("returns durable collection progress and a safe connection diagnostic", async () => {
+    const fields = {
+      phase: "importing",
+      attempt: 1,
+      importProgress: { pagesProcessed: 2, pagesTotal: 5, chunksIndexed: 7 },
+      failure: {
+        code: "REMOTE_EXECUTION",
+        stage: "github",
+        retryable: true,
+        message: "Cannot reach GitHub; the original run is retained.",
+      },
+    } as const;
+    (mockManagerInstance.getJob as Mock).mockResolvedValue({ ...mockJob, ...fields });
+    expect(
+      (await getJobInfoTool.execute({ jobId: MOCK_JOB_ID_FOUND })).job,
+    ).toMatchObject(fields);
+  });
+
   it("reports a live totalDiscovered of 0 rather than the stored total", async () => {
     (mockManagerInstance.getJob as Mock).mockResolvedValue({
       ...mockJob,
