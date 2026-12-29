@@ -23,7 +23,7 @@ npm test
 
 End-to-end suites that start the CLI run `dist/index.js` when it exists and the TypeScript sources otherwise (`getCliCommand` in `test/test-helpers.ts`). After changing server code, run `npm run build` or delete `dist/`, so they test your change.
 
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, the build and the Docker image end-to-end suite on every pull request to `main`.
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, the build and Docker/Helm checks for amd64 and arm64. It runs on pushes to `main`, `dev_dxshelley`, `feat/**` and `fix/**`, and on pull requests to `main` or `dev_dxshelley`.
 
 ## Commit Messages
 

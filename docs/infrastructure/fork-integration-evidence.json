@@ -1,0 +1,170 @@
+{
+  "checkedAt": "2026-12-29T04:29:39.991Z",
+  "upstreamCommit": "6fa95d34e865f467a540532154a98327ec832e81",
+  "customCodeCommit": "8037cde445dcf8ae8f13e4245e89e22565671d24",
+  "sourceBranch": "fix/collection-run-title",
+  "featureBranch": "feat/fork-refresh-integration",
+  "integrationBranch": "dev_dxshelley",
+  "checks": {
+    "build": "passed",
+    "lint": "passed",
+    "typecheck": "passed",
+    "stagedDiffCheck": "passed",
+    "credentialPatternScanCandidates": 0,
+    "windowsTests": {
+      "command": "npm test -- --reporter=json --outputFile=.cache/fork-workflow/full-tests.json --maxWorkers=4",
+      "node": "v24.19.0",
+      "passed": 2136,
+      "failed": 24,
+      "skipped": 12,
+      "todo": 3,
+      "success": false,
+      "failures": [
+        {
+          "file": "test/local-file-pdf-e2e.test.ts",
+          "count": 1,
+          "tests": [
+            "LocalFileStrategy - PDF in mounted directory (issue #394) indexes a PDF sitting next to .txt/.md in a directory served via file://"
+          ]
+        },
+        {
+          "file": "test/vector-search-e2e.test.ts",
+          "count": 3,
+          "tests": [
+            "Vector search E2E returns the page that contains a phrase from its text",
+            "Vector search E2E finds the page a query is about when it matches no keyword",
+            "Vector search E2E searches an indexed version when exactMatch is set"
+          ]
+        },
+        {
+          "file": "tests/search-accuracy/embedding-cache.test.ts",
+          "count": 1,
+          "tests": [
+            "withEmbeddingCache keys each client it creates by the request params of its configuration"
+          ]
+        },
+        {
+          "file": "src/services/backend.test.ts",
+          "count": 2,
+          "tests": [
+            "openBackend local reports the jobs its pipeline runs to telemetry",
+            "openBackend local hands a changed embedding model to the handler and opens anyway"
+          ]
+        },
+        {
+          "file": "src/store/VectorIndex.test.ts",
+          "count": 3,
+          "tests": [
+            "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: adding the params",
+            "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: removing the params",
+            "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: changing a document param"
+          ]
+        },
+        {
+          "file": "src/utils/accessPolicy.test.ts",
+          "count": 8,
+          "tests": [
+            "ScraperAccessPolicy permits access under an allowed root whose path contains a hidden ancestor",
+            "ScraperAccessPolicy still blocks hidden segments below the allowed root and states the rule",
+            "ScraperAccessPolicy blocks symlink access by default and states the rule",
+            "ScraperAccessPolicy validates archive members against the backing archive path",
+            "temp-archive bypass scoping permits a downloaded archive temp file when its dir is supplied as a bypass root",
+            "file access diagnostics keeps allowed root paths out of the out-of-root error but logs them",
+            "file access diagnostics does not warn about internal bypass roots that do not resolve",
+            "expandConfiguredRoot expands a root token to its directory, or to null when that cannot resolve"
+          ]
+        },
+        {
+          "file": "src/utils/paths.test.ts",
+          "count": 2,
+          "tests": [
+            "paths utilities resolveStorePath returns an explicit storePath over a legacy store and creates it",
+            "paths utilities resolveStorePath should handle relative paths in storePath"
+          ]
+        },
+        {
+          "file": "src/scraper/strategies/LocalFileStrategy.test.ts",
+          "count": 2,
+          "tests": [
+            "LocalFileStrategy decodes percent-encoded spaces in directory and file URLs",
+            "LocalFileStrategy respectGitignore judges an entry that cannot be looked at by its path alone"
+          ]
+        },
+        {
+          "file": "src/scraper/utils/gitignore.test.ts",
+          "count": 2,
+          "tests": [
+            "GitignoreFilter matches git 'nested rules in a directory whose nam…'",
+            "GitignoreFilter matches git 'non-space trailing whitespace and BOMs'"
+          ]
+        }
+      ]
+    }
+  },
+  "githubCi": {
+    "runId": 52447078710,
+    "codeCommit": "8037cde445dcf8ae8f13e4245e89e22565671d24",
+    "observedAt": "2026-12-29T04:29:39.991Z",
+    "observedStatus": "completed",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "id": 162243820597,
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "completedAt": "2026-12-29T04:14:43Z"
+      },
+      {
+        "id": 162244179654,
+        "name": "Test",
+        "status": "completed",
+        "conclusion": "success",
+        "completedAt": "2026-12-29T04:19:29Z"
+      },
+      {
+        "id": 162246188462,
+        "name": "Build",
+        "status": "completed",
+        "conclusion": "success",
+        "completedAt": "2026-12-29T04:20:03Z"
+      },
+      {
+        "id": 162246421129,
+        "name": "Docker image E2E (amd64)",
+        "status": "completed",
+        "conclusion": "success",
+        "completedAt": "2026-12-29T04:26:21Z"
+      },
+      {
+        "id": 162246421142,
+        "name": "Docker image E2E (arm64)",
+        "status": "completed",
+        "conclusion": "success",
+        "completedAt": "2026-12-29T04:26:56Z"
+      }
+    ],
+    "linuxTests": {
+      "passed": 2169,
+      "failed": 0,
+      "skipped": 3,
+      "todo": 3,
+      "filesPassed": 208,
+      "filesSkipped": 1,
+      "durationSeconds": 245.62
+    },
+    "url": "https://github.com/DXShelley/docs-mcp-server/actions/runs/52447078710"
+  },
+  "release": {
+    "created": false,
+    "reason": "Not requested in this repository synchronization task; production performance acceptance remains incomplete, and the custom publishing destination is not configured."
+  },
+  "integration": {
+    "mergeCommit": "feecca60eb9d57cda7c9224dff481d7cd9d175f7",
+    "codeTreeMatchesValidatedCommit": true,
+    "upstreamAndPreviousCustomBranchesAreAncestors": true,
+    "safetyStashCommit": "531f580278a2d7447c383fb258fb9d30b8a8bb7e",
+    "build": "passed",
+    "buildLog": ".cache/fork-workflow/integration-build.log"
+  }
+}
