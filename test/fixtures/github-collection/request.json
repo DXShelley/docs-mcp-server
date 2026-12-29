@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "jobId": "e319a6f9-4cd5-4cc2-a6db-85630da7876b",
+  "attemptId": "a292c2c8-3045-46a7-ac5a-402e5f959172",
+  "sourceUrl": "https://docs.example.com/guide",
+  "library": "example",
+  "version": "1.0",
+  "options": {
+    "maxPages": 100,
+    "maxDepth": 3,
+    "scope": "subpages",
+    "followRedirects": true,
+    "maxConcurrency": 3,
+    "scrapeMode": "fetch",
+    "preserveHashes": false,
+    "includePatterns": [],
+    "excludePatterns": [],
+    "excludeSelectors": []
+  },
+  "networkPolicy": {
+    "mode": "open",
+    "allowedHosts": [],
+    "allowedCidrs": [],
+    "allowPrivateNetworks": false,
+    "allowInvalidTls": false
+  }
+}

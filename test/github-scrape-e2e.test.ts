@@ -135,7 +135,11 @@ describe("GitHub scraping E2E", () => {
       serveRepo(["docs/guide.md", "src/index.ts"]);
       serveWiki?.();
 
-      const job = await h.scrape({ url }, { onExisting: "replace" });
+      let job = await h.scrape({ url }, { onExisting: "replace" });
+      if (label === "directory tree URL") {
+        expect(job.failure?.code).toBe("SHRINKAGE");
+        job = await h.approve(job);
+      }
 
       expect.soft(job.status, label).toBe(PipelineJobStatus.COMPLETED);
       expect.soft(h.outcomeOf(WIKI_URL), label).toBe(wikiOutcome);
@@ -209,7 +213,9 @@ describe("GitHub scraping E2E", () => {
     await h.updateStoredOptions({ excludePatterns: [secret] });
     const job = await h.refresh();
 
-    expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(job.failure?.code).toBe("SHRINKAGE");
+    expect(await listedUrls()).toEqual([guide, secret]);
+    expect((await h.approve(job)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(h.outcomeOf(secret)).toBe(PageOutcome.Excluded);
     expect(await listedUrls()).toEqual([guide]);
   });
@@ -236,7 +242,9 @@ describe("GitHub scraping E2E", () => {
     await h.updateStoredOptions({ excludePatterns: ["docs/internal/**"] });
     const job = await h.refresh();
 
-    expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(job.failure?.code).toBe("SHRINKAGE");
+    expect(await listedUrls()).toEqual([guide, secret]);
+    expect((await h.approve(job)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(h.outcomeOf(secret)).toBe(PageOutcome.Excluded);
     expect(raw.requestsTo("/owner/repo/main/docs/internal/secret.md")).toHaveLength(
       secretRequests,

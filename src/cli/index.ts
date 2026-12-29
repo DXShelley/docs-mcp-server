@@ -8,12 +8,14 @@ import { EventBusService } from "../events";
 import { initTelemetry, shouldEnableTelemetry, telemetry } from "../telemetry";
 import { loadConfig } from "../utils/config";
 import { resolveStorePath } from "../utils/paths";
+import { createCollectCommand } from "./commands/collect";
 // Commands
 import { createCompactCommand } from "./commands/compact";
 import { createConfigCommand } from "./commands/config";
 import { createDefaultAction } from "./commands/default";
 import { createFetchUrlCommand } from "./commands/fetchUrl";
 import { createFindVersionCommand } from "./commands/findVersion";
+import { createJobsCommand } from "./commands/jobs";
 import { createListCommand } from "./commands/list";
 import { createMcpCommand } from "./commands/mcp";
 import { createRefreshCommand } from "./commands/refresh";
@@ -39,12 +41,14 @@ export class CliUsageError extends Error {
 
 /** Every command the CLI registers. */
 export const COMMAND_FACTORIES: ReadonlyArray<(cli: Argv) => void> = [
+  createCollectCommand,
   createCompactCommand,
   createConfigCommand,
   createDefaultAction,
   createFetchUrlCommand,
   createFindVersionCommand,
   createListCommand,
+  createJobsCommand,
   createMcpCommand,
   createRefreshCommand,
   createRemoveCommand,
@@ -124,6 +128,8 @@ export function createCli(argv: string[]): Argv {
         verbose: argv.verbose as boolean,
         quiet: argv.quiet as boolean,
       });
+
+      if (argv._[0] === "collect") return;
 
       // 2. Load Config & Resolve Paths
       const rawStorePath = (argv.storePath as string) || process.env.DOCS_MCP_STORE_PATH;

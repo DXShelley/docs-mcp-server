@@ -773,7 +773,7 @@ describe("WebScraperStrategy", () => {
         ],
       });
 
-      expect(site.requestsTo("/")[0]?.ifNoneMatch).toBe('"root-v1"');
+      expect(site.requestsTo("/")[0]?.ifNoneMatch).toBeNull();
       expect(site.wasRequested("/new/index.html.md")).toBe(true);
     });
 

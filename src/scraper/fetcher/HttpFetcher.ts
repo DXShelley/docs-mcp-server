@@ -12,6 +12,7 @@ import {
 } from "../../utils/errors";
 import { logger } from "../../utils/logger";
 import { MimeTypeUtils } from "../../utils/mimeTypeUtils";
+import { AuthenticationRequiredError, isAuthenticationPage } from "../failures";
 import { detectChallengePage } from "./challenge";
 import { FingerprintGenerator } from "./FingerprintGenerator";
 import { HostBackoff, parseRetryAfter } from "./HostBackoff";
@@ -225,7 +226,12 @@ export class HttpFetcher implements ContentFetcher {
 
           // A throttled retry waits here too, together with every other
           // request to the host.
-          await this.hostBackoff.wait(currentUrl, options?.signal);
+          let waited = false;
+          await this.hostBackoff.wait(currentUrl, options?.signal, () => {
+            waited = true;
+            options?.onActivity?.("Waiting for source rate limit", currentUrl, true);
+          });
+          if (waited) options?.onActivity?.("Retrying source request", currentUrl, false);
           const sentAt = Date.now();
           const response = await axios.get(currentUrl, config);
           this.hostBackoff.recover(currentUrl, sentAt);
@@ -327,6 +333,9 @@ export class HttpFetcher implements ContentFetcher {
 
             const content = await readStreamToBuffer(response.data, options?.signal);
             bodyConsumed = true;
+            if (MimeTypeUtils.isHtml(mimeType) && isAuthenticationPage(content)) {
+              throw new AuthenticationRequiredError(response.status);
+            }
 
             // Some challenges answer with 200 rather than 403, so the status
             // check in the catch block below never sees them. Their page is
@@ -416,6 +425,10 @@ export class HttpFetcher implements ContentFetcher {
         // Detect Cloudflare challenges. Cloudflare also serves its challenge
         // with 429 once a client is rate limited; retrying that only extends
         // the block, so it goes to the browser at once like a 403 challenge.
+        if (status === 401) {
+          destroyStream(axiosError.response?.data);
+          throw new AuthenticationRequiredError(status);
+        }
         if (status === 403 || status === 429) {
           const cfMitigated = axiosError.response?.headers?.["cf-mitigated"];
           const server = axiosError.response?.headers?.server;
@@ -443,6 +456,14 @@ export class HttpFetcher implements ContentFetcher {
             responseBody.includes("Enable JavaScript and cookies to continue") ||
             responseBody.includes("Just a moment...") ||
             responseBody.includes("cf_chl_opt");
+
+          if (
+            status !== 429 &&
+            (axiosError.response?.headers?.["www-authenticate"] ||
+              isAuthenticationPage(responseBody))
+          ) {
+            throw new AuthenticationRequiredError(status);
+          }
 
           if (isCloudflareChallenge) {
             throw new ChallengeError(source, status, "cloudflare", currentUrl);
@@ -473,7 +494,9 @@ export class HttpFetcher implements ContentFetcher {
           // A throttled request waits out the host's pause at the top of the
           // next attempt instead.
           if (throttleDelayMs === undefined) {
+            options?.onActivity?.("Waiting before source retry", source, true);
             await this.delay(delay);
+            options?.onActivity?.("Retrying source request", source, false);
           }
           continue;
         }

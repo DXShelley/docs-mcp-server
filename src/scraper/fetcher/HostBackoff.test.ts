@@ -78,6 +78,20 @@ describe("HostBackoff", () => {
     expect(sameHost.settled).toBe(true);
   });
 
+  it("observes a real pause without extending its deadline", async () => {
+    const backoff = new HostBackoff();
+    const waiting = vi.fn();
+    await backoff.wait(PAGE_URL, undefined, waiting);
+    expect(waiting).not.toHaveBeenCalled();
+    backoff.throttle(PAGE_URL, 1000, 1000);
+    const wait = track(backoff.wait(PAGE_URL, undefined, waiting));
+    expect(waiting).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(wait.settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(wait.settled).toBe(true);
+  });
+
   it("holds a waiting request for a pause extended while it waits", async () => {
     const backoff = new HostBackoff();
     backoff.throttle(PAGE_URL, 1000, 5_000);

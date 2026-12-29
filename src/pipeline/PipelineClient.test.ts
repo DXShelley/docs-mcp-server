@@ -131,6 +131,25 @@ describe("PipelineClient", () => {
     });
   });
 
+  it("forwards managed collection fields and keeps historical missing fields optional", async () => {
+    const old = jobEvent();
+    const managed = jobEvent({
+      phase: "importing",
+      attempt: 2,
+      importProgress: { pagesProcessed: 1, pagesTotal: 4, chunksIndexed: 3 },
+      failure: {
+        code: "EMBEDDING",
+        stage: "import",
+        retryable: true,
+        message: "Retry import.",
+      },
+    });
+    mockClient.getJob.query.mockResolvedValue(managed);
+    mockClient.getJobs.query.mockResolvedValue({ jobs: [old, managed] });
+    expect(await client.getJob(managed.id)).toEqual(managed);
+    expect(await client.getJobs()).toEqual([old, managed]);
+  });
+
   describe("waitForJobCompletion", () => {
     const runningJob = jobEvent();
 
@@ -319,7 +338,10 @@ describe("PipelineClient against a worker", () => {
   }
 
   beforeAll(async () => {
-    worker = await startInProcessServer({ enableWebInterface: false });
+    worker = await startInProcessServer({
+      enableWebInterface: false,
+      allowPrivateNetworks: true,
+    });
     const appConfig = loadConfig();
     appConfig.app.storePath = "";
     backend = await openBackend({
@@ -349,7 +371,7 @@ describe("PipelineClient against a worker", () => {
     const jobId = await scrape("failing");
 
     await expect(backend.pipeline.waitForJobCompletion(jobId)).rejects.toThrow(
-      `Root page not found: ${site.url("/")}`,
+      "Source entry was not found.",
     );
   });
 
@@ -364,16 +386,14 @@ describe("PipelineClient against a worker", () => {
     );
   });
 
-  it("forwards the overwrite intent, so the new job replaces the one in flight", async () => {
-    // The first job waits on the stalled page until it is replaced.
+  it("reuses the active job when the worker receives the same configuration", async () => {
     site.stall("/");
     const firstId = await scrape("replaced");
 
     const secondId = await scrape("replaced", { onExisting: "replace" });
-    await backend.pipeline.waitForJobCompletion(firstId);
-
-    expect((await backend.pipeline.getJob(firstId))?.status).toBe(
-      PipelineJobStatus.CANCELLED,
+    expect(secondId).toBe(firstId);
+    expect([PipelineJobStatus.QUEUED, PipelineJobStatus.RUNNING]).toContain(
+      (await backend.pipeline.getJob(firstId))?.status,
     );
     await backend.pipeline.cancelJob(secondId);
     await backend.pipeline.waitForJobCompletion(secondId);

@@ -13,6 +13,22 @@ describe("ListJobsTool", () => {
   let mockManagerInstance: Partial<PipelineManager>;
   let listJobsTool: ListJobsTool;
 
+  it("lists collection phases beside historical jobs without inventing their progress", async () => {
+    const fields = {
+      phase: "github_collecting",
+      attempt: 2,
+      importProgress: { pagesProcessed: 0, pagesTotal: 0, chunksIndexed: 0 },
+    } as const;
+    (mockManagerInstance.getJobs as Mock).mockResolvedValue([
+      mockJobs[0],
+      { ...mockJobs[1], ...fields },
+    ]);
+    const { jobs } = await listJobsTool.execute({});
+    expect(jobs[0].phase).toBeUndefined();
+    expect(jobs[0].importProgress).toBeUndefined();
+    expect(jobs[1]).toMatchObject(fields);
+  });
+
   // Define more complete mock data with enhanced PipelineJob interface
   const mockJobs: PipelineJob[] = [
     {

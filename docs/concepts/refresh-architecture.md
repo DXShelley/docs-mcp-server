@@ -1,6 +1,14 @@
 # Refresh Architecture
 
-A refresh re-indexes a library version that is already indexed and processes only the pages that changed. It is an ordinary scrape job with two additions: a queue that starts with every stored page, and the validator (ETag) each page was stored with. Scrapes and refreshes share the strategies, fetchers, pipelines and store writes.
+A refresh re-indexes a library version that is already indexed and processes only the pages that changed. Its queue starts with every stored page and the validator (ETag) each page was stored with. Scrapes and refreshes share the strategies, fetchers and content pipelines.
+
+## Publication Paths
+
+所有来源的刷新、失败重试和显式重建都写入候选暂存。已有内容先复制为候选快照；页面结果只修改暂存，采集完整、索引完整、非空及质量检查通过后才在一个 SQLite 事务中发布。失败或取消保留旧正文、FTS、向量及来源配置。
+
+When GitHub collection is configured and the source meets its public HTTP(S) requirements, an allowed source-access failure triggers a complete collection on a GitHub runner before local indexing and publication. Custom headers, local files and other ineligible requests use local staging. See [GitHub Collection](../infrastructure/github-collection.md) for eligibility, recovery and artifact checks.
+
+显式开启 `tracking` 后，单 worker 按活跃度每 6 或 24 小时检查，启动时补排到期版本。入口重新发现链接，`maxPages` 到达且仍有队列时保旧。非空页下降超过 20% 或正文字符量下降超过 30% 时需批准指定候选；全空候选始终不能发布。抓取范围仍不代表全站覆盖，历史 [Context7 对比](../guides/context7-feature-and-refresh-comparison-20261224.md) 描述改动前的基线，当前使用方式见 [刷新可靠性](../guides/refresh-reliability.md)。
 
 `RefreshVersionTool` (the CLI `refresh` command and the MCP `refresh_version` tool), the web UI's refresh buttons and [job recovery](pipeline-architecture.md#interrupted-jobs) all start a refresh through the pipeline's `enqueueRefreshJob`.
 
@@ -18,7 +26,7 @@ The crawl ([src/scraper/strategies/BaseScraperStrategy.ts](../../src/scraper/str
 
 Each source tells "unchanged" in its own way:
 
-- Web pages, including npm and PyPI documentation and GitHub wiki pages: `HttpFetcher` sends the stored ETag as `If-None-Match`, and a `304` means unchanged. `Last-Modified` is stored but not sent. A page that needs the browser fallback is fetched without a validator, so it comes back in full every time.
+- Web pages, including npm and PyPI documentation and GitHub wiki pages: `HttpFetcher` sends the stored ETag as `If-None-Match`, and a `304` means that page is unchanged. The entry is fetched without its ETag to repeat discovery; a GitHub single-file blob retains its validator. `Last-Modified` is stored but not sent. A page that needs the browser fallback is fetched without a validator, so it comes back in full every time.
 - GitHub repository files: stored under their `github.com` blob URL, and fetched with their ETag from `raw.githubusercontent.com`.
 - Local files: `FileFetcher` derives the ETag from the file's modification time and compares it without reading the file.
 - A stored page without an ETag, such as a file inside a local archive, is always fetched in full.
@@ -42,13 +50,13 @@ flowchart TD
 ```
 
 - Unchanged: nothing is written. The body is not downloaded, so the page's links are not followed.
-- Stored: the store embeds the new chunks, then in one transaction deletes the page's old chunks, updates the page row with the new ETag, and inserts the new chunks (`DocumentStore.addDocuments`). When a redirect moved the page, the same transaction removes the row under the old URL.
+- Stored: the parsed chunks and metadata replace that page in staging. A redirect retires the previous staged identity. Embedding runs after collection; the published version changes only in the final transaction.
 - Empty: the page exists and holds nothing to index, so its chunks are deleted and its new ETag is stored. That includes a page whose text splits into no chunks, such as a Markdown file holding only an empty front matter block or an HTML comment. When the pipeline failed rather than finding no text, the stored page stays as it was, old ETag included, so the next refresh fetches it again.
-- Absent: the page row and its chunks are deleted (`DocumentStore.deletePage`). A `404` for a stored page is a deletion, not a failure, so it does not count toward `scraper.abortOnFailureRate`. A failed deletion fails the job. When the stored content came from another URL than the page's own, such as a Markdown file recorded under its HTML page, the refresh asks the page's own URL before it deletes anything.
+- Absent: a confirmed `404` for a stored child page removes its row and chunks and does not count toward `scraper.abortOnFailureRate`. A `404` at the requested root fails the update and preserves the previous index. When the stored content came from another URL than the page's own, such as a Markdown file recorded under its HTML page, the refresh asks the page's own URL before deciding whether the page is absent.
 - Excluded: the crawl's current options no longer admit the page, so it is deleted like an absent page, without being fetched. Like a `404`, it does not count toward `scraper.abortOnFailureRate`. See [Admission](#admission).
-- Skipped, or failed under `ignoreErrors`: nothing changes, and the stored page stays.
+- Skipped: the staged snapshot retains that page. Failed pages, including failures observed under `ignoreErrors`, make the collection incomplete and prevent publishing any of the candidate.
 
-Only a `404` or an exclusion removes a page. Other errors leave stored content alone.
+页面结果均针对候选快照。空页、确认的子页 404 和排除规则可使候选内容减少；最终完整性、非空和缩水检查决定整批能否发布。
 
 ## Admission
 
@@ -62,7 +70,7 @@ A page whose content came from another URL, such as a Markdown variant, is exclu
 
 ## Discovering Pages
 
-Every stored page is checked directly, because the queue starts with all of them. New pages come only from links, and only a page fetched in full yields links. For a website this is enough: a page that gains a link has changed, so the server sends it in full and the crawl follows the new link.
+Every stored page is checked directly, because the queue starts with all of them. The entry is fetched in full to rediscover links even if its previous validator remains valid. Other unchanged pages retain their snapshot and yield no links; this remains a crawl of the configured scope, not a guarantee of complete website coverage.
 
 Sources with listings read them again on every refresh:
 
@@ -78,7 +86,9 @@ A page that still exists but that nothing links to any more stays indexed, since
 
 - The queue starts with every stored page. Unchanged pages yield no links, so a crawl from the root alone would stop at the first unchanged page. Checking each stored page with a conditional request costs one small request per unchanged page and finds every deletion.
 - Exclusion is a named outcome, not a fake `404`. Strategies report a page they would no longer admit through the admission hook, and the crawl skips the fetch and does not count it as a failure.
-- Deletion is immediate and complete. A `404` removes the page row and its chunks at once, so deleted content leaves search results right away. No history of deleted pages is kept.
+- All pipeline refreshes apply deletions in the staged snapshot and publish them atomically after the complete update succeeds. An empty candidate cannot be published, including on the first collection; clearing a version requires the explicit removal operation.
 - The ETag lives on the page row ([Data Storage](data-storage.md) has the schema) and is written in the same transaction as the page's chunks. A stored ETag therefore always describes the content the store holds, and a page whose processing failed keeps the ETag of the content that is still stored.
 
 The E2E suites `test/refresh-pipeline-e2e.test.ts`, `test/local-file-refresh-e2e.test.ts`, `test/empty-page-refresh-e2e.test.ts` and `test/markdown-identity-e2e.test.ts` pin these behaviors.
+
+`src/store/RefreshStore.test.ts` 与 `test/refresh-reliability-e2e.test.ts` 验证阈值边界、精确批准、暂停和重试、执行期限、迁移备份及查询期间的发布切换。一次 MCP 调用捕获同批次的命中、上下文和元数据；外部 embedding 不持有读取事务。成功发布后不额外保留上一完整批次，发布后的恢复依靠数据库备份。

@@ -25,7 +25,7 @@ function Shell() {
   // App-wide live refresh: keeps every view current as jobs run and the corpus
   // changes, regardless of which page is open. Mounted here because Shell is the
   // one component present for every route.
-  useLiveInvalidation();
+  const connected = useLiveInvalidation();
   return (
     <div className="app">
       <IconSprite />
@@ -33,6 +33,12 @@ function Shell() {
       <div className="main">
         <Topbar />
         <div className="content">
+          {!connected ? (
+            <div role="status" className="job-activity">
+              Live connection unavailable. Displayed task progress may be stale;
+              reconnecting…
+            </div>
+          ) : null}
           {/* Keyed by pathname so the `.view` fade-in replays on every navigation. */}
           <div className="view is-active" key={location.pathname}>
             <Outlet />

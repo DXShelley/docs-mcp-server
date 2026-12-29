@@ -69,6 +69,7 @@ export class MarkdownPipeline extends BasePipeline {
     await this.executeMiddlewareStack(this.middleware, context);
 
     // Split the content using SemanticMarkdownSplitter
+    options.onActivity?.("Splitting content", rawContent.source);
     const chunks = await this.greedySplitter.splitText(
       typeof context.content === "string" ? context.content : "",
       rawContent.mimeType,

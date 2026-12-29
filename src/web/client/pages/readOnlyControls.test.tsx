@@ -74,6 +74,8 @@ vi.mock("../api/hooks", () => {
     useClearCompletedJobs: mutation,
     useRemoveVersion: mutation,
     useRenameLibrary: mutation,
+    useApproveCollection: mutation,
+    useConfigureRefresh: mutation,
   };
 });
 vi.mock("../api/trpc", () => ({ trpc: { useUtils: () => ({}) } }));

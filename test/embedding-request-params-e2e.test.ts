@@ -100,36 +100,29 @@ describe("Embedding request params E2E", () => {
     });
 
     it("gives each request the params of its own kind while indexing and a search overlap", async () => {
+      site.page("/", leafPage("Baseline", "Tokens are created on the account page."));
+      expect((await h.scrape({ maxDepth: 0 })).status).toBe(PipelineJobStatus.COMPLETED);
       const queryArrived = deferred();
-      const betaDocArrived = deferred();
-      const alphaDocArrived = deferred();
+      const documentsArrived = deferred();
       site
         .page("/", hubPage(["/alpha", "/beta"]))
         .page("/alpha", leafPage("Alpha", "Tokens are created on the account page."))
-        .respond("/beta", async () => {
-          // Beta is fetched, and so embedded, only once the query is in flight
-          await queryArrived.promise;
-          return new Response(leafPage("Beta", "Responses are cached for five minutes."), {
-            headers: { "content-type": "text/html" },
-          });
-        });
+        .page("/beta", leafPage("Beta", "Responses are cached for five minutes."));
+      await h.updateStoredOptions({ maxDepth: 1 });
       const captured = captureEmbeddingRequests(async (body) => {
-        const text = JSON.stringify(body.input);
         if (isDocumentRequest(body)) {
-          if (text.includes("Alpha")) alphaDocArrived.resolve();
-          if (text.includes("Beta")) betaDocArrived.resolve();
+          documentsArrived.resolve();
+          await queryArrived.promise;
         } else {
-          // The query request: hold it until Beta's document request has arrived
           queryArrived.resolve();
-          await betaDocArrived.promise;
         }
       });
 
-      const jobId = await h.enqueueScrape();
-      // Wait for Alpha to be embedded, then run the search
-      await alphaDocArrived.promise;
+      const updating = h.refresh();
+      // A query reads the published baseline while candidate embeddings are in flight.
+      await documentsArrived.promise;
       const results = await h.search("account tokens");
-      const job = await h.finish(jobId);
+      const job = await updating;
 
       expect(job.status).toBe(PipelineJobStatus.COMPLETED);
       expect(results.length).toBeGreaterThan(0);
@@ -137,7 +130,9 @@ describe("Embedding request params E2E", () => {
       const documents = captured.filter(isDocumentRequest);
       expect(queries).toHaveLength(1);
       expect(queries[0]).toMatchObject(QUERY_PARAMS);
-      expect(documents.length).toBeGreaterThanOrEqual(3);
+      expect(documents.length).toBeGreaterThan(0);
+      expect(JSON.stringify(documents.map(body => body.input))).toContain("Alpha");
+      expect(JSON.stringify(documents.map(body => body.input))).toContain("Beta");
       for (const body of documents) {
         expect(body).toMatchObject(DOCUMENT_PARAMS);
         expect(body).not.toHaveProperty("truncate");

@@ -63,7 +63,7 @@ export class DocumentPipeline extends BasePipeline {
 
   async process(
     rawContent: RawContent,
-    _options: ScraperOptions,
+    options: ScraperOptions,
   ): Promise<PipelineResult> {
     const buffer = Buffer.isBuffer(rawContent.content)
       ? rawContent.content
@@ -139,6 +139,7 @@ export class DocumentPipeline extends BasePipeline {
       const title = document.metadata?.title || this.extractFilename(rawContent.source);
 
       // Split the content (Xberg output is Markdown)
+      options.onActivity?.("Splitting content", rawContent.source);
       const chunks = await this.splitter.splitText(content, "text/markdown");
 
       return {

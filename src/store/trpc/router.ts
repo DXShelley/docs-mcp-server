@@ -63,6 +63,26 @@ export function createDataRouter(trpc: unknown) {
   const tt = trpc as typeof t;
   return tt.router({
     ping: tt.procedure.query(async () => ({ status: "ok", ts: Date.now() })),
+    getRefreshStatus: tt.procedure
+      .input(z.object({ library: nonEmpty, version: z.string() }))
+      .query(({ ctx, input }) => ctx.docService.getRefreshStatus(input)),
+    searchPublished: tt.procedure
+      .input(
+        z.object({
+          library: nonEmpty,
+          version: optionalVersion,
+          query: nonEmpty,
+          limit: z.number().int().min(1).max(100).optional(),
+        }),
+      )
+      .query(({ ctx, input }) =>
+        ctx.docService.searchPublished(
+          input.library,
+          input.version,
+          input.query,
+          input.limit,
+        ),
+      ),
 
     listLibraries: tt.procedure.query(async ({ ctx }: { ctx: DataTrpcContext }) => {
       return await ctx.docService.listLibraries(); // LibrarySummary[]

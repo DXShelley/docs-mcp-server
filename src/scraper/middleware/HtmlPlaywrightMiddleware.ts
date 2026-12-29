@@ -7,13 +7,15 @@ import type {
   Page,
   Route,
 } from "playwright";
+import { errors as playwrightErrors } from "playwright";
 import { ScraperAccessPolicy } from "../../utils/accessPolicy";
 import { type AppConfig, defaults } from "../../utils/config";
-import { firstErrorLine, RenderError } from "../../utils/errors";
+import { AccessPolicyError, firstErrorLine, RenderError } from "../../utils/errors";
 import { logger } from "../../utils/logger";
 import { MimeTypeUtils } from "../../utils/mimeTypeUtils";
-import { withTimeout } from "../../utils/timeout";
+import { OperationTimeoutError, withTimeout } from "../../utils/timeout";
 import { isLoadableUrl } from "../../utils/url";
+import { classifySourceFailure } from "../failures";
 import { ManagedBrowser } from "../fetcher";
 import {
   browserCookies,
@@ -61,6 +63,7 @@ const MAX_SUBRESOURCE_REDIRECTS = 20;
 interface RenderHandles {
   page: Page | null;
   browserContext: BrowserContext | null;
+  navigationFailure?: Error;
 }
 
 /**
@@ -771,12 +774,14 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
     customHeaders: Record<string, string>,
     credentials?: { username: string; password: string },
     origin?: string,
+    onPolicyFailure?: () => void,
   ): Promise<void> {
     const reqUrl = route.request().url();
     const reqOrigin = this.getRequestOrigin(reqUrl);
     const resourceType = route.request().resourceType();
 
     if (!(await this.isRequestAllowed(reqUrl))) {
+      onPolicyFailure?.();
       await this.abortRoute(route, reqUrl, "policy abort", "blockedbyclient");
       return;
     }
@@ -830,6 +835,7 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
         customHeaders,
       );
       if (response === null) {
+        onPolicyFailure?.();
         await this.abortRoute(route, reqUrl, "redirect policy abort", "blockedbyclient");
         return;
       }
@@ -1057,7 +1063,7 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
    * - Forwards the custom headers from context.options.headers to the page's requests on the
    *   site the scrape asked for.
    * - Waits for common loading indicators to disappear before extracting HTML.
-   * - When rendering fails, `auto` mode records the error and keeps the fetched HTML.
+   * - When optional rendering times out, `auto` keeps usable fetched HTML and records a warning.
    *
    * @param context The middleware context containing the HTML and source URL.
    * @param next The next middleware function in the pipeline.
@@ -1117,26 +1123,51 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
     try {
       // Outside the deadline: launching has its own timeout, and a browser that
       // finished launching after the deadline would have no owner to close it.
+      context.options.onActivity?.("Rendering page", context.source);
       browser = await this.managedBrowser.get();
       renderedHtml = await withTimeout(
         this.renderPage(browser, context, handles),
         this.getRenderTimeoutMs(),
         `Playwright render for ${context.source}`,
       );
+      if (handles.navigationFailure) throw handles.navigationFailure;
     } catch (error) {
-      logger.error(`❌ Playwright failed to render ${context.source}: ${error}`);
+      renderedHtml = null;
+      const failure = handles.navigationFailure ?? error;
       const renderError =
-        error instanceof Error
-          ? error
-          : new Error(`Playwright rendering failed: ${String(error)}`);
+        failure instanceof Error
+          ? failure
+          : new Error(`Playwright rendering failed: ${String(failure)}`);
       // Only `auto` falls back to the page as fetched. `playwright` mode asked
       // for the rendered page, and indexing the fetched HTML in its place would
       // report success for content the browser never produced. The cleanup
       // below still runs first.
       if (scrapeMode === ScrapeMode.Playwright) {
+        logger.error(`❌ Playwright failed to render ${context.source}: ${renderError}`);
         throw new RenderError(context.source, renderError);
       }
-      context.errors.push(renderError);
+      const optionalRenderFailure =
+        browser === null ||
+        renderError instanceof playwrightErrors.TimeoutError ||
+        renderError instanceof OperationTimeoutError;
+      if (
+        !optionalRenderFailure ||
+        [
+          "POLICY",
+          "AUTH_REQUIRED",
+          "RATE_LIMITED",
+          "CHALLENGE",
+          "PUBLIC_FORBIDDEN",
+        ].includes(classifySourceFailure(renderError).code)
+      ) {
+        context.errors.push(renderError);
+      } else {
+        context.warnings ??= [];
+        context.warnings.push(renderError);
+      }
+      logger.warn(
+        `⚠️  Optional Playwright rendering failed for ${context.source}: ${renderError}`,
+      );
     } finally {
       const closed = await this.cleanupPageAndContext(
         handles.page,
@@ -1269,6 +1300,14 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
         customHeaders,
         credentials ?? undefined,
         origin ?? undefined,
+        () => {
+          const request = route.request();
+          if (request.resourceType() === "document" && !request.frame().parentFrame()) {
+            handles.navigationFailure = new AccessPolicyError(
+              "Playwright navigation was blocked by the source access policy.",
+            );
+          }
+        },
       );
     });
 
@@ -1277,7 +1316,10 @@ export class HtmlPlaywrightMiddleware implements ContentProcessorMiddleware {
 
     // Load initial HTML content
     await page.goto(context.source, {
-      waitUntil: "load",
+      waitUntil:
+        (context.options.scrapeMode ?? ScrapeMode.Auto) === ScrapeMode.Auto
+          ? "domcontentloaded"
+          : "load",
       timeout: this.getBrowserTimeoutMs(),
     });
 

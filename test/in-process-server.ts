@@ -22,6 +22,7 @@ import { getFreePort } from "./test-helpers";
  * @param options.issuerUrl - The issuer to authenticate against; omit to disable auth.
  * @param options.enableWebInterface - Whether to serve the web UI (default `true`).
  * @param options.serverTitle - The server's title; omit for none.
+ * @param options.allowPrivateNetworks - Skips DNS preflight for mocked scrape sites.
  * @returns The server's event bus, its API URL on the listening port, and
  *   `stop`, which shuts everything down and removes the store.
  */
@@ -32,6 +33,7 @@ export async function startInProcessServer(
     issuerUrl?: string;
     enableWebInterface?: boolean;
     serverTitle?: string;
+    allowPrivateNetworks?: boolean;
   } = {},
 ): Promise<{ eventBus: EventBusService; apiUrl: string; stop: () => Promise<void> }> {
   const port = options.port ?? (await getFreePort());
@@ -39,6 +41,7 @@ export async function startInProcessServer(
   const appConfig = loadConfig();
   appConfig.app.storePath = tempDir;
   appConfig.app.embeddingModel = "";
+  appConfig.scraper.security.network.allowPrivateNetworks = options.allowPrivateNetworks ?? false;
   appConfig.server.host = "127.0.0.1";
   appConfig.server.publicUrl = options.publicUrl ?? `http://127.0.0.1:${port}`;
   appConfig.server.title = options.serverTitle;

@@ -15,8 +15,10 @@ import { useEffect, useMemo, useState } from "react";
 import { PipelineJobStatus } from "../../../pipeline/types";
 import { withoutRunOnlyOptions } from "../../../scraper/types";
 import {
+  useApproveCollection,
   useCancelJob,
   useClearCompletedJobs,
+  useEnqueueRefreshJob,
   useEnqueueScrapeJob,
   useGetJobs,
   useSystemHealth,
@@ -37,6 +39,7 @@ import { useToast } from "../components/Toast";
 import { useReadOnly } from "../hooks/useReadOnly";
 import { FailedJobCard } from "./jobs/FailedJobCard";
 import { formatDuration, formatRelative } from "./jobs/format";
+import { JobActivity } from "./jobs/JobActivity";
 import { JobCard } from "./jobs/JobCard";
 import type { Job } from "./jobs/types";
 
@@ -64,11 +67,37 @@ export default function Jobs() {
   const cancelJob = useCancelJob();
   const clearCompletedJobs = useClearCompletedJobs();
   const enqueueScrapeJob = useEnqueueScrapeJob();
+  const enqueueRefreshJob = useEnqueueRefreshJob();
+  const approveCollection = useApproveCollection();
   const confirm = useConfirm();
   const toast = useToast();
   const drawer = useDocumentationDrawer();
   const readOnly = useReadOnly();
   const utils = trpc.useUtils();
+  const handleApprove = async (job: Job) => {
+    const quality = job.quality;
+    if (
+      !quality ||
+      !(await confirm({
+        title: "Publish smaller documentation",
+        description: `Nonempty pages: ${quality.previousPages} → ${quality.pages}. Body characters: ${quality.previousChars} → ${quality.chars}. Approves only this candidate. A previous complete publication is not kept after success.`,
+        confirmLabel: "Publish candidate",
+      }))
+    )
+      return;
+    try {
+      await approveCollection.mutateAsync({
+        id: job.id,
+        fingerprint: quality.fingerprint,
+      });
+      await Promise.all([utils.getJobs.invalidate(), utils.listLibraries.invalidate()]);
+    } catch (error) {
+      toast.error(
+        "Candidate approval failed",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
 
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -140,7 +169,7 @@ export default function Jobs() {
     return <Loading label="Loading jobs…" />;
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <Card className="panel" style={{ color: "var(--err)" }}>
         Failed to load jobs: {error.message}
@@ -173,6 +202,15 @@ export default function Jobs() {
     }
     setRetryingId(job.id);
     try {
+      if (job.phase) {
+        await enqueueRefreshJob.mutateAsync({
+          library: job.library,
+          version: job.version ?? undefined,
+        });
+        await utils.getJobs.invalidate();
+        toast.success(`Retrying ${job.library}${job.version ? ` ${job.version}` : ""}`);
+        return;
+      }
       // Failed jobs never finished indexing, so re-run a full scrape (not an
       // incremental refresh, which assumes previously-indexed content): a
       // failed refresh's queue and refresh flag are left behind.
@@ -256,6 +294,9 @@ export default function Jobs() {
 
   return (
     <div>
+      {isError ? (
+        <p role="status">Task refresh failed. Showing the last received progress.</p>
+      ) : null}
       <div className="section-head" style={{ marginTop: 4 }}>
         <div>
           <span className="eyebrow">Pipeline</span>
@@ -321,6 +362,8 @@ export default function Jobs() {
                 onRetry={readOnly ? undefined : handleRetry}
                 onEditAndRetry={readOnly ? undefined : handleEditAndRetry}
                 retryPending={retryingId === job.id}
+                onApprove={readOnly ? undefined : handleApprove}
+                approvePending={approveCollection.isPending}
               />
             ))}
           </Card>
@@ -411,7 +454,10 @@ export default function Jobs() {
               const pages = job.progressPages ?? job.progress?.pagesScraped ?? 0;
               return (
                 <tr key={job.id}>
-                  <Td className="mono muted">{job.id}</Td>
+                  <Td className="mono muted">
+                    {job.id}
+                    <JobActivity job={job} now={now} />
+                  </Td>
                   <Td>
                     <span className="lib-name">{job.library}</span>{" "}
                     <Chip>{job.version || "unversioned"}</Chip>

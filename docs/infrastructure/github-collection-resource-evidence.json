@@ -1,0 +1,35 @@
+{
+  "recordedAt": "2026-12-24T11:57:40.260Z",
+  "platform": "win32 10.0.19045 x64",
+  "node": "v24.19.0",
+  "workload": {
+    "type": "synthetic documentation version",
+    "pages": 1000,
+    "chunks": 8000,
+    "approximateTextBytes": 17128000,
+    "embedding": "disabled; FTS5 enabled",
+    "atomicPublication": true
+  },
+  "baseline": {
+    "stage": "published-baseline",
+    "database": 101990400,
+    "wal": 70299592,
+    "total": 172453832,
+    "rss": 625725440
+  },
+  "peaks": {
+    "database": 101994496,
+    "wal": 70336672,
+    "total": 172495008,
+    "rss": 744448000
+  },
+  "after": {
+    "stage": "published-replacement",
+    "database": 101994496,
+    "wal": 70336672,
+    "total": 172495008,
+    "rss": 744448000
+  },
+  "publicationMs": 4621.630900000004,
+  "limitation": "Synthetic local SSD workload; production corpus and vector-enabled peak remain unmeasured."
+}

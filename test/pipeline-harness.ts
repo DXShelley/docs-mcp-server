@@ -68,6 +68,8 @@ export interface PipelineHarnessOptions {
 
 /** The pipeline under test. See {@link usePipelineHarness}. */
 export interface PipelineHarness {
+  /** Approves an explicitly inspected shrinkage candidate, retaining its exact fingerprint. */
+  approve(job: PipelineJob): Promise<PipelineJob>;
   /** The configuration of the current test's services. Changes apply to the next job. */
   readonly config: AppConfig;
   /** The current test's pipeline manager. */
@@ -199,6 +201,10 @@ export function usePipelineHarness(options: PipelineHarnessOptions): PipelineHar
   });
 
   const harness: PipelineHarness = {
+    async approve(job) {
+      if (job.failure?.code !== "SHRINKAGE" || !job.quality) throw new Error("Expected a shrinkage candidate");
+      return harness.finish(await active().pipelineManager.approveCollection(job.id, job.quality.fingerprint));
+    },
     get config() {
       return active().config;
     },

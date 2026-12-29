@@ -10,6 +10,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PipelineJobStatus } from "../src/pipeline/types";
 import { GetJobInfoTool } from "../src/tools/GetJobInfoTool";
@@ -46,10 +47,10 @@ describe("Scrape patterns E2E", () => {
 
       expect(job.status).toBe(PipelineJobStatus.COMPLETED);
       expect(job.warning).toBeNull();
-      expect(await h.storedUrls()).toEqual([`file://${inbox}/test/page.md`]);
+      expect(await h.storedUrls()).toEqual([pathToFileURL(path.join(inbox, "test/page.md")).href]);
     });
 
-    it("completes with a warning naming the pattern when every file is excluded", async () => {
+    it("rejects publication and names the pattern when every file is excluded", async () => {
       await writeDoc("test/page.md");
 
       const job = await h.scrape({ url: `file://${inbox}` });
@@ -57,7 +58,8 @@ describe("Scrape patterns E2E", () => {
         jobId: job.id,
       });
 
-      expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+      expect(job.status).toBe(PipelineJobStatus.FAILED);
+      expect(job.failure?.code).toBe("EMPTY_COLLECTION");
       expect(await h.storedUrls()).toEqual([]);
       expect(info.warning).toContain("No documents were stored for inbox-test@1.0.0");
       expect(info.warning).toContain("`**/test/**`");

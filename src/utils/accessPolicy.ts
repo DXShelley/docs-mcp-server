@@ -89,6 +89,32 @@ export class ScraperAccessPolicy {
     const hostname = normalizeHostname(parsed.hostname);
     const ipFamily = net.isIP(hostname);
 
+    // Remote collection cannot use an operator's host/CIDR exceptions to reach runner-local services.
+    if (this.security.publicOnly) {
+      if (
+        parsed.username ||
+        parsed.password ||
+        (looksLikeIpLiteral(hostname) && ipFamily === 0)
+      ) {
+        throw new AccessPolicyError(
+          "Remote collection requires a public destination without credentials",
+        );
+      }
+      const addresses = ipFamily
+        ? [{ address: hostname }]
+        : await lookup(hostname, { all: true, verbatim: true });
+      if (
+        !addresses.length ||
+        addresses.some(({ address }) =>
+          this.specialUseCidrs.check(address, net.isIP(address) === 6 ? "ipv6" : "ipv4"),
+        )
+      ) {
+        throw new AccessPolicyError(
+          "Remote collection blocked a private or special-use destination",
+        );
+      }
+    }
+
     if (this.security.network.mode === "allowlist") {
       // Allowlist mode: a request is permitted iff its hostname matches a
       // configured host pattern OR every resolved IP for the hostname is

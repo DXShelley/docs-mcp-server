@@ -555,6 +555,7 @@ export class LocalFileStrategy extends BaseScraperStrategy {
         logger.debug(
           `Selected ${pipeline.constructor.name} for content type "${rawContent.mimeType}" (${displayPath})`,
         );
+        options.onActivity?.("Parsing content", rawContent.source);
         processed = await pipeline.process(rawContent, options, this.fileFetcher);
         break;
       }

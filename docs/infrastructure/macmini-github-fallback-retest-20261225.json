@@ -1,0 +1,163 @@
+{
+  "verifiedAt": "2026-12-25T00:52:09.890514+00:00",
+  "service": {
+    "version": "4.0.0",
+    "codeCommit": "9d740afe2393c50ab7187ee46a6a26df7ec4f426",
+    "transport": "local loopback Streamable HTTP MCP"
+  },
+  "cases": {
+    "openai": {
+      "request": {
+        "library": "acceptance-github-auto-openai",
+        "version": "20261225T004906Z",
+        "url": "https://platform.openai.com/docs/guides/text",
+        "maxPages": 1,
+        "maxDepth": 0
+      },
+      "jobId": "d49bc3de-2671-4022-80d5-7fc04cdee9a0",
+      "status": "completed",
+      "phase": "publishing",
+      "createdAt": "2026-12-25T00:49:06.425000+00:00",
+      "finishedAt": "2026-12-25T00:51:06.998000+00:00",
+      "elapsedSeconds": 120.573,
+      "publishedAt": "2026-12-25T00:51:06.998000+00:00",
+      "sourceCompletion": {
+        "reason": "failed",
+        "outcomes": {},
+        "failures": [
+          {
+            "code": "PUBLIC_FORBIDDEN",
+            "message": "Public source denied access.",
+            "stage": "source",
+            "retryable": false,
+            "statusCode": 403
+          }
+        ]
+      },
+      "failure": null,
+      "remoteAttempts": 1,
+      "publishedPages": 1
+    },
+    "python": {
+      "request": {
+        "library": "acceptance-github-auto-python",
+        "version": "20261225T004906Z",
+        "url": "https://docs.python.org/release/3.9.7/library/base64.html",
+        "maxPages": 1,
+        "maxDepth": 0
+      },
+      "jobId": "26b45651-5556-4b7b-b0e6-2292f512d651",
+      "status": "failed",
+      "phase": "local_collecting",
+      "createdAt": "2026-12-25T00:49:06.526000+00:00",
+      "finishedAt": "2026-12-25T00:49:55.137000+00:00",
+      "elapsedSeconds": 48.611,
+      "publishedAt": null,
+      "sourceCompletion": {
+        "reason": "failed",
+        "outcomes": {
+          "stored": 1
+        },
+        "failures": [
+          {
+            "code": "PARSE",
+            "stage": "source",
+            "retryable": false,
+            "message": "A page could not be completely parsed; collection is incomplete."
+          }
+        ],
+        "rejections": []
+      },
+      "failure": {
+        "code": "PARSE",
+        "stage": "source",
+        "retryable": false,
+        "message": "A page could not be completely parsed; collection is incomplete."
+      },
+      "remoteAttempts": 0,
+      "publishedPages": 0
+    }
+  },
+  "github": {
+    "run": {
+      "conclusion": "success",
+      "databaseId": 51696822929,
+      "displayTitle": "docs-collection-d49bc3de-2671-4022-80d5-7fc04cdee9a0-71a1ea1b-2018-4391-acd3-b70c8b681911",
+      "status": "completed",
+      "url": "https://github.com/DXShelley/docs-mcp-server/actions/runs/51696822929"
+    },
+    "matchingRuns": 1,
+    "artifactId": 17812913242,
+    "ref": "collection-v1-20261224.1",
+    "zipSha256": "sha256:2482bb47e6067a0ef2e55b6f0b9401b3793c34b33279f33932982e52f7a68b45",
+    "githubDigest": "sha256:2482bb47e6067a0ef2e55b6f0b9401b3793c34b33279f33932982e52f7a68b45",
+    "digestSource": "application downloaded ZIP",
+    "manifest": {
+      "schemaVersion": 1,
+      "producerVersion": "3.7.1",
+      "jobId": "d49bc3de-2671-4022-80d5-7fc04cdee9a0",
+      "attemptId": "71a1ea1b-2018-4391-acd3-b70c8b681911",
+      "library": "acceptance-github-auto-openai",
+      "version": "20261225t004906z",
+      "sourceUrl": "https://platform.openai.com/docs/guides/text",
+      "requestFingerprint": "74af4dee164a9964e66fc94bc5099abf7ee1717bfd3c6cd684d1e9d79b6a52d8",
+      "runId": 51696822929,
+      "runAttempt": 1,
+      "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+      "startedAt": "2026-12-25T00:50:41.453Z",
+      "completedAt": "2026-12-25T00:50:48.512Z",
+      "result": "complete",
+      "summary": {
+        "rejections": [
+          {
+            "count": 33,
+            "rejection": {
+              "check": "scope",
+              "scope": "subpages"
+            }
+          },
+          {
+            "count": 12,
+            "rejection": {
+              "check": "llms-companion"
+            }
+          }
+        ],
+        "reason": "max-pages",
+        "outcomes": {
+          "stored": 1
+        },
+        "failures": []
+      },
+      "payload": {
+        "file": "pages.ndjson",
+        "bytes": 10287,
+        "records": 1,
+        "sha256": "b405cc0e8a70503066561143dccb7acc5502c6229b854cf1c411e82326911197"
+      }
+    }
+  },
+  "index": {
+    "chunks": 6,
+    "embeddedChunks": 6,
+    "embeddingBytes": 4096,
+    "pages": 1
+  },
+  "queries": {
+    "openaiSearchPassed": true,
+    "openaiReadPassed": true,
+    "openaiCanonicalUrl": "https://developers.openai.com/api/docs/guides/text",
+    "pythonRegressionTarget": {
+      "library": "python",
+      "version": "3.9.7",
+      "url": "https://docs.python.org/release/3.9.7/library/base64.html"
+    },
+    "pythonSearchPassed": true,
+    "pythonReadPassed": true
+  },
+  "scope": {
+    "webUi": "not tested",
+    "crossHostAuthentication": "not tested",
+    "localSuccessControl": "Python live re-collection failed with PARSE after browser navigation timeout; this is not counted as a passing local-success control"
+  }
+}

@@ -17,6 +17,8 @@ import type {
   ListVersionChunksResult,
   PageContentOptions,
   PageContentResult,
+  PublishedSearchResult,
+  RefreshStatus,
   StoredScraperOptions,
   StoreSearchResult,
   VersionChunkStats,
@@ -30,6 +32,13 @@ import type {
  * store belongs to whoever created the implementation (see `openBackend`).
  */
 export interface IDocumentManagement {
+  getRefreshStatus(ref: VersionRef): Promise<RefreshStatus>;
+  searchPublished(
+    library: string,
+    version: string | null | undefined,
+    query: string,
+    limit?: number,
+  ): Promise<PublishedSearchResult>;
   // Library/version introspection used by tools/UI
   listLibraries(): Promise<LibrarySummary[]>;
   validateLibraryExists(library: string): Promise<void>;

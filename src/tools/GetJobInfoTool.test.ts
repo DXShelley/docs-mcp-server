@@ -36,6 +36,7 @@ describe("GetJobInfoTool", () => {
     // Define the mock implementation for the manager instance
     mockManagerInstance = {
       // Mock getJob to return the job if ID matches, otherwise undefined
+      getJobHistory: vi.fn().mockResolvedValue([]),
       getJob: vi.fn().mockImplementation(async (jobId: string) => {
         if (jobId === MOCK_JOB_ID_FOUND) {
           return mockJob;
@@ -61,6 +62,24 @@ describe("GetJobInfoTool", () => {
     expect(result.job?.startedAt).toBe(mockJob.startedAt?.toISOString());
     expect(result.job?.finishedAt).toBeNull(); // Based on mockJob
     expect(result.job?.error).toBeNull(); // Based on mockJob
+  });
+
+  it("returns durable collection progress and a safe connection diagnostic", async () => {
+    const fields = {
+      phase: "importing",
+      attempt: 1,
+      importProgress: { pagesProcessed: 2, pagesTotal: 5, chunksIndexed: 7 },
+      failure: {
+        code: "REMOTE_EXECUTION",
+        stage: "github",
+        retryable: true,
+        message: "Cannot reach GitHub; the original run is retained.",
+      },
+    } as const;
+    (mockManagerInstance.getJob as Mock).mockResolvedValue({ ...mockJob, ...fields });
+    expect(
+      (await getJobInfoTool.execute({ jobId: MOCK_JOB_ID_FOUND })).job,
+    ).toMatchObject(fields);
   });
 
   it("reports a live totalDiscovered of 0 rather than the stored total", async () => {

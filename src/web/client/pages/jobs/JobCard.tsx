@@ -11,7 +11,15 @@ import { Icon } from "../../components/Icon";
 import { LibIcon } from "../../components/LibIcon";
 import { Pill } from "../../components/Pill";
 import { ProgressBar } from "../../components/ProgressBar";
-import { displayUrl, formatElapsed, jobPageCounts, progressPercent } from "./format";
+import {
+  collectionPhaseLabel,
+  collectionProgressText,
+  displayUrl,
+  formatElapsed,
+  jobPageCounts,
+  progressPercent,
+} from "./format";
+import { JobActivity } from "./JobActivity";
 import type { Job } from "./types";
 
 export interface JobCardProps {
@@ -28,6 +36,12 @@ export interface JobCardProps {
 /** Renders the mockup's per-status meta line (URL for running, or the collapse note for cancelling). */
 function StatsLine({ job }: { job: Job }) {
   const { processed, expected, indexed, discovered } = jobPageCounts(job);
+  if (job.phase && job.status !== PipelineJobStatus.QUEUED)
+    return (
+      <div className="jobc__stats">
+        <span>{collectionProgressText(job)}</span>
+      </div>
+    );
 
   if (job.status === PipelineJobStatus.CANCELLING) {
     return (
@@ -88,7 +102,12 @@ export function JobCard({
   const isQueued = job.status === PipelineJobStatus.QUEUED;
 
   const { processed, expected } = jobPageCounts(job);
-  const pct = progressPercent(processed, expected);
+  const pct =
+    job.phase === "importing" && job.importProgress
+      ? progressPercent(job.importProgress.pagesProcessed, job.importProgress.pagesTotal)
+      : progressPercent(processed, expected);
+  const showProgress =
+    job.phase === "importing" && (job.importProgress?.pagesTotal ?? 0) > 0;
 
   const modifierClass = isRunning
     ? "jobc--running"
@@ -134,14 +153,30 @@ export function JobCard({
         </div>
       </div>
 
-      {isRunning && job.progress?.currentUrl ? (
+      {job.phase && !isQueued ? (
+        <div className="jobc__url">
+          <span>{collectionPhaseLabel(job)}</span>
+        </div>
+      ) : null}
+      {job.failure ? (
+        <div className="jobc__error" role="status">
+          {job.failure.message}
+        </div>
+      ) : null}
+      {job.warning ? (
+        <div className="jobc__stats" role="status">
+          {job.warning}
+        </div>
+      ) : null}
+
+      {isRunning && !job.activity && job.progress?.currentUrl ? (
         <div className="jobc__url">
           <Icon name="i-globe" size="xs" style={{ color: "var(--text-faint)" }} />
           Processing <span className="u">{job.progress.currentUrl}</span>
         </div>
       ) : null}
 
-      {isRunning || isCancelling ? (
+      {(isRunning || isCancelling) && showProgress ? (
         <div className="jobc__prog">
           <ProgressBar value={pct} />
           <span className="pct">{pct}%</span>
@@ -149,6 +184,7 @@ export function JobCard({
       ) : null}
 
       <StatsLine job={job} />
+      <JobActivity job={job} now={now} />
     </div>
   );
 }

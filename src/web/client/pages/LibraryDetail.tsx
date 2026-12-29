@@ -23,6 +23,7 @@ import { useReadOnly } from "../hooks/useReadOnly";
 import { ChunkExplorer } from "./library-detail/ChunkExplorer";
 import { ContentTypesPanel } from "./library-detail/ContentTypesPanel";
 import { displayUrl, formatCount } from "./library-detail/format";
+import { RefreshPanel } from "./library-detail/RefreshPanel";
 import { RenameLibraryDialog } from "./library-detail/RenameLibraryDialog";
 import { ScrapeConfigPanel } from "./library-detail/ScrapeConfigPanel";
 import { VersionTabs } from "./library-detail/VersionTabs";
@@ -193,6 +194,7 @@ export default function LibraryDetail() {
       <div className="detail-grid">
         {activeVersionSummary ? (
           <div className="detail-col">
+            <RefreshPanel version={activeVersionSummary} />
             <ScrapeConfigPanel
               library={libraryName}
               version={activeVersionSummary}

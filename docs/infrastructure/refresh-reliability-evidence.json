@@ -1,0 +1,440 @@
+{
+  "timestamp": "2026-12-28T10:58:05.748Z",
+  "baselineCommit": "1fc17b9c",
+  "authorization": "Local implementation and verification; no commit, push, deployment or production policy change.",
+  "checks": {
+    "build": "passed (latest sources rebuilt by test/global-setup.ts)",
+    "lint": "passed, 424 files",
+    "typecheck": "passed after removing .tsbuildinfo",
+    "diffWhitespace": "passed",
+    "documentationLinks": "passed, 9 documents and 137 local links"
+  },
+  "testRuns": [
+    {
+      "file": ".cache/refresh-final-tests.json",
+      "passed": 2085,
+      "failed": 38,
+      "skippedOrTodo": 14,
+      "success": false
+    },
+    {
+      "file": ".cache/refresh-regression6.json",
+      "passed": 168,
+      "failed": 9,
+      "skippedOrTodo": 0,
+      "success": false
+    },
+    {
+      "file": ".cache/refresh-regression7.json",
+      "passed": 23,
+      "failed": 1,
+      "skippedOrTodo": 48,
+      "success": false
+    },
+    {
+      "file": ".cache/refresh-regression8.json",
+      "passed": 187,
+      "failed": 2,
+      "skippedOrTodo": 0,
+      "success": false
+    },
+    {
+      "file": ".cache/refresh-regression10.json",
+      "passed": 58,
+      "failed": 0,
+      "skippedOrTodo": 54,
+      "success": true
+    },
+    {
+      "file": ".cache/refresh-final-checks.json",
+      "passed": 102,
+      "failed": 0,
+      "skippedOrTodo": 0,
+      "success": true
+    }
+  ],
+  "note": "These are sequential full and selective runs, not a new all-green full-suite run. Selective skips do not replace prior observations. Baseline reused installed dependencies; its initial hidden checkout was supplemented by the LocalFileStrategy suite in a nonhidden checkout. A same-named failure alone does not prove an identical cause.",
+  "baselineNonhiddenFollowUp": {
+    "path": "E:/sunway/git/personal/refresh-baseline-20261228/baseline-local-files.json",
+    "passed": 9,
+    "failed": 2,
+    "failures": [
+      {
+        "name": "LocalFileStrategy decodes percent-encoded spaces in directory and file URLs",
+        "error": "ScrapeCompletionError: Invalid URL"
+      },
+      {
+        "name": "LocalFileStrategy respectGitignore judges an entry that cannot be looked at by its path alone",
+        "error": "AssertionError: expected [ 'file:///testdir/ignored.md', …(2) ] to deeply equal [ 'file:///testdir/keep.md', …(1) ]"
+      }
+    ]
+  },
+  "remainingLastObservedFailures": [
+    {
+      "file": "test/job-progress-browser-check.test.ts",
+      "name": "checks task timeline layout, disconnected state and reconnect against Chrome",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "locator.waitFor: Timeout 30000ms exceeded.",
+      "baselineSameNamedFailure": false
+    },
+    {
+      "file": "test/local-file-pdf-e2e.test.ts",
+      "name": "LocalFileStrategy - PDF in mounted directory (issue #394) indexes a PDF sitting next to .txt/.md in a directory served via file://",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: notes.txt should be processed: expected undefined to be truthy",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: notes.txt should be processed: expected undefined to be truthy"
+    },
+    {
+      "file": "test/vector-search-e2e.test.ts",
+      "name": "Vector search E2E returns the page that contains a phrase from its text",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality"
+    },
+    {
+      "file": "test/vector-search-e2e.test.ts",
+      "name": "Vector search E2E finds the page a query is about when it matches no keyword",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected [ …(3) ] to include 'file://C:\\Users\\25433\\AppData\\Local\\T…'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected [ …(3) ] to include 'file://C:\\Users\\25433\\AppData\\Local\\T…'"
+    },
+    {
+      "file": "test/vector-search-e2e.test.ts",
+      "name": "Vector search E2E searches an indexed version when exactMatch is set",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected 'file:///C:/Users/25433/AppData/Local/…' to be 'file://C:\\Users\\25433\\AppData\\Local\\T…' // Object.is equality"
+    },
+    {
+      "file": "src/services/backend.test.ts",
+      "name": "openBackend local reports the jobs its pipeline runs to telemetry",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-MzHQzq '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-MzHQzq'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-AporME '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-AporME'"
+    },
+    {
+      "file": "src/services/backend.test.ts",
+      "name": "openBackend local hands a changed embedding model to the handler and opens anyway",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-TUeflj '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-TUeflj'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-N1G3as '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-backend-N1G3as'"
+    },
+    {
+      "file": "src/store/VectorIndex.test.ts",
+      "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: adding the params",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-Ag4H1Y '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-Ag4H1Y'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-OvoF09 '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-OvoF09'"
+    },
+    {
+      "file": "src/store/VectorIndex.test.ts",
+      "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: removing the params",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-ETEoQl '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-ETEoQl'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-mncrL3 '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-mncrL3'"
+    },
+    {
+      "file": "src/store/VectorIndex.test.ts",
+      "name": "VectorIndex - Embedding Model Change Safety embedding request settings detects a change of document params as a model change: changing a document param",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-N3CtDP '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-N3CtDP'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: EPERM, Permission denied: \\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-9AUmzT '\\\\?\\C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-store-9AUmzT'"
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "ScraperAccessPolicy permits access under an allowed root whose path contains a hidden ancestor",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AccessPolicyError: file:///srv/.config/docs/guide.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder.",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AccessPolicyError: file:///srv/.config/docs/guide.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "ScraperAccessPolicy still blocks hidden segments below the allowed root and states the rule",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: expected [Function] to throw error matching /hidden path segment.*configuration\\.…/s but got 'file:///srv/.config/docs/.git/HEAD is…'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: expected [Function] to throw error matching /hidden path segment.*configuration\\.…/s but got 'file:///srv/.config/docs/.git/HEAD is…'"
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "ScraperAccessPolicy blocks symlink access by default and states the rule",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: promise resolved \"{ filePath: 'docs/link.md', …(2) }\" instead of rejecting",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: expected [Function] to throw error matching /resolves through a symlink.*configur…/s but got 'file:///docs/link.md contains a hidde…'"
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "ScraperAccessPolicy validates archive members against the backing archive path",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AccessPolicyError: file:///allowed/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder.",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AccessPolicyError: file:///allowed/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "temp-archive bypass scoping permits a downloaded archive temp file when its dir is supplied as a bypass root",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AccessPolicyError: file:///tmp/dl/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder.",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AccessPolicyError: file:///tmp/dl/docs.zip/guide/intro.md is outside the configured allowed roots, so it cannot be indexed. See https://github.com/arabold/docs-mcp-server/blob/main/docs/setup/configuration.md to allow this folder."
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "file access diagnostics keeps allowed root paths out of the out-of-root error but logs them",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected false to be true // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected false to be true // Object.is equality"
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "file access diagnostics does not warn about internal bypass roots that do not resolve",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: promise rejected \"AccessPolicyError: file:///srv/allowed/re… { isRetryable: false }\" instead of resolving",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: promise rejected \"AccessPolicyError: file:///srv/allowed/re… { isRetryable: false }\" instead of resolving"
+    },
+    {
+      "file": "src/utils/accessPolicy.test.ts",
+      "name": "expandConfiguredRoot expands a root token to its directory, or to null when that cannot resolve",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: $DOCUMENTS with home \"/home/tester\": expected 'E:\\home\\tester\\Documents' to be '/home/tester/Documents' // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: $DOCUMENTS with home \"/home/tester\": expected 'E:\\home\\tester\\Documents' to be '/home/tester/Documents' // Object.is equality"
+    },
+    {
+      "file": "src/utils/paths.test.ts",
+      "name": "paths utilities resolveStorePath returns an explicit storePath over a legacy store and creates it",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected 'E:\\explicit\\custom\\path' to be '/explicit/custom/path' // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected 'E:\\explicit\\custom\\path' to be '/explicit/custom/path' // Object.is equality"
+    },
+    {
+      "file": "src/utils/paths.test.ts",
+      "name": "paths utilities resolveStorePath should handle relative paths in storePath",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected 'E:\\sunway\\git\\personal\\docs-mcp-serve…' to be 'E:\\sunway\\git\\personal\\docs-mcp-serve…' // Object.is equality",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected 'E:\\sunway\\git\\personal\\docs-mcp-serve…' to be 'E:\\sunway\\git\\personal\\docs-mcp-serve…' // Object.is equality"
+    },
+    {
+      "file": "src/scraper/strategies/LocalFileStrategy.test.ts",
+      "name": "LocalFileStrategy decodes percent-encoded spaces in directory and file URLs",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "ScrapeCompletionError: Invalid URL",
+      "baselineSameNamedFailure": true,
+      "baselineError": "ScrapeCompletionError: Invalid URL"
+    },
+    {
+      "file": "src/scraper/strategies/LocalFileStrategy.test.ts",
+      "name": "LocalFileStrategy respectGitignore judges an entry that cannot be looked at by its path alone",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "AssertionError: expected [ 'file:///testdir/ignored.md', …(2) ] to deeply equal [ 'file:///testdir/keep.md', …(1) ]",
+      "baselineSameNamedFailure": true,
+      "baselineError": "AssertionError: expected [ 'file:///testdir/ignored.md', …(2) ] to deeply equal [ 'file:///testdir/keep.md', …(1) ]"
+    },
+    {
+      "file": "src/scraper/utils/gitignore.test.ts",
+      "name": "GitignoreFilter matches git 'nested rules in a directory whose nam…'",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: ENOENT: no such file or directory, mkdir 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-fufNT3\\case-ILRDmJ\\we[i]rd*dir'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: ENOENT: no such file or directory, mkdir 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-NSMvob\\case-UrvsPq\\we[i]rd*dir'"
+    },
+    {
+      "file": "src/scraper/utils/gitignore.test.ts",
+      "name": "GitignoreFilter matches git 'non-space trailing whitespace and BOMs'",
+      "status": "failed",
+      "evidence": ".cache/refresh-final-tests.json",
+      "error": "Error: ENOENT: no such file or directory, open 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-fufNT3\\case-ERXrWN\\literal\t'",
+      "baselineSameNamedFailure": true,
+      "baselineError": "Error: ENOENT: no such file or directory, open 'C:\\Users\\25433\\AppData\\Local\\Temp\\docs-mcp-gitignore-diff-NSMvob\\case-ds2ehT\\literal\t'"
+    }
+  ],
+  "remainingSuiteIssues": [],
+  "webAndNativeMcp": {
+    "timestamp": "2026-12-28T10:23:57.297Z",
+    "browser": "158.0.8127.88",
+    "passed": [
+      "MCP search publication metadata",
+      "MCP policy configuration",
+      "MCP empty-page and pagination metadata",
+      "MCP rejects wrong approval fingerprint",
+      "MCP sees next complete batch",
+      "policy tracking persisted",
+      "explicit resume clears pause",
+      "shrinkage retains batch",
+      "exact approval changes batch",
+      "mobile approval no horizontal overflow",
+      "mobile no horizontal overflow",
+      "no page errors"
+    ],
+    "errors": []
+  },
+  "performance": {
+    "firstRun": {
+      "timestamp": "2026-12-28T09:26:57.893Z",
+      "node": "v24.19.0",
+      "platform": "win32",
+      "hardware": {
+        "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+        "logicalCpus": 12,
+        "totalRam": 34098991104,
+        "freeRam": 4595900416
+      },
+      "dataset": {
+        "pages": 1000,
+        "chunks": 10000,
+        "dimensions": 1536,
+        "model": "repository deterministic trigram fixture (offline, not real model inference)",
+        "generatedCharacters": 4634700
+      },
+      "scope": "Same process, SQLite on disk, real vector/FTS indexes and atomic update; excludes HTTP crawling, Chromium and real model inference. Before/during/after compare this implementation, not a separate historical binary.",
+      "before": {
+        "samples": 200,
+        "p50Ms": 127.5908000000054,
+        "p95Ms": 164.72810000000027,
+        "maxMs": 275.0492000000013
+      },
+      "during": {
+        "samples": 1482,
+        "p50Ms": 148.33439999999246,
+        "p95Ms": 223.20679999999993,
+        "maxMs": 1081.4025000000256
+      },
+      "after": {
+        "samples": 200,
+        "p50Ms": 129.34519999998156,
+        "p95Ms": 199.02519999997457,
+        "maxMs": 334.84799999999814
+      },
+      "p95IncreasePercent": 35.50013628518727,
+      "p95TargetMet": false,
+      "errors": 0,
+      "elapsedMs": 327640.4196,
+      "stages": {
+        "collectMs": 81436.6807,
+        "indexMs": 225189.6794,
+        "assessMs": 1443.212200000009,
+        "publishMs": 19443.6863
+      },
+      "cpuMs": {
+        "user": 118656,
+        "system": 181125
+      },
+      "peakBytes": {
+        "rss": 648540160,
+        "heap": 112482416,
+        "database": 235716608,
+        "wal": 158537632,
+        "staging": 67844700,
+        "downloads": 0
+      },
+      "maxEventLoopDelayMs": 21223.178239,
+      "publishedChunks": 10000
+    },
+    "isolatedRun": {
+      "timestamp": "2026-12-28T10:50:48.311Z",
+      "node": "v24.19.0",
+      "platform": "win32",
+      "hardware": {
+        "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+        "logicalCpus": 12,
+        "totalRam": 34098991104,
+        "freeRam": 6307950592
+      },
+      "dataset": {
+        "pages": 1000,
+        "chunks": 10000,
+        "dimensions": 1536,
+        "model": "repository deterministic trigram fixture (offline, not real model inference)",
+        "generatedCharacters": 4634700
+      },
+      "scope": "Same process, SQLite on disk, real vector/FTS indexes and atomic update; excludes HTTP crawling, Chromium and real model inference. Before/during/after compare this implementation, not a separate historical binary.",
+      "before": {
+        "samples": 200,
+        "p50Ms": 113.00879999999597,
+        "p95Ms": 133.51499999999942,
+        "maxMs": 142.92669999999634
+      },
+      "during": {
+        "samples": 1376,
+        "p50Ms": 117.41960000000836,
+        "p95Ms": 141.10050000000047,
+        "maxMs": 168.87080000000424
+      },
+      "after": {
+        "samples": 200,
+        "p50Ms": 119.19329999998445,
+        "p95Ms": 138.49099999997998,
+        "maxMs": 156.8015000000014
+      },
+      "p95IncreasePercent": 5.681384114145294,
+      "p95TargetMet": true,
+      "errors": 0,
+      "elapsedMs": 223224.9034,
+      "stages": {
+        "collectMs": 56965.405199999994,
+        "indexMs": 153375.5711,
+        "assessMs": 994.0103999999992,
+        "publishMs": 11809.027600000001
+      },
+      "cpuMs": {
+        "user": 88875,
+        "system": 136204
+      },
+      "peakBytes": {
+        "rss": 646840320,
+        "heap": 111175808,
+        "database": 235716608,
+        "wal": 158537632,
+        "staging": 67844700,
+        "downloads": 0
+      },
+      "maxEventLoopDelayMs": 13077.839871,
+      "publishedChunks": 10000
+    }
+  },
+  "notVerified": [
+    "Docker",
+    "live documentation sources and real embedding inference",
+    "Mac mini deployment and deployed MCP smoke",
+    "two-core target and combined browser/model memory budget",
+    "external-request queuing latency during synchronous publication"
+  ]
+}

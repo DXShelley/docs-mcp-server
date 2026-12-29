@@ -11,7 +11,9 @@ public/index.html
 .tsbuildinfo
 .claude/worktrees/
 .opencode/package-lock.json
-.cache/search-accuracy/
+.cache/
+.archify/
+.ua/
 tests/search-accuracy/results/
 
 # Results of the other accuracy suites

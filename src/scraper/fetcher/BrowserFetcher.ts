@@ -10,6 +10,11 @@ import {
 } from "../../utils/errors";
 import { logger } from "../../utils/logger";
 import { MimeTypeUtils } from "../../utils/mimeTypeUtils";
+import {
+  AuthenticationRequiredError,
+  isAuthenticationPage,
+  SourceNetworkError,
+} from "../failures";
 import { detectChallengePage } from "./challenge";
 import { FingerprintGenerator } from "./FingerprintGenerator";
 import {
@@ -190,7 +195,11 @@ export class BrowserFetcher implements ContentFetcher {
       // The browser fails redirects to blocked addresses (see ManagedBrowser);
       // remember which hop stopped the navigation, to name it in the error.
       let blockedNavigation: string | undefined;
+      let navigationFailure: string | undefined;
       page.on("requestfailed", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page?.mainFrame()) {
+          navigationFailure = request.failure()?.errorText;
+        }
         if (
           request.frame() === page?.mainFrame() &&
           request.isNavigationRequest() &&
@@ -240,6 +249,18 @@ export class BrowserFetcher implements ContentFetcher {
           throw new AccessPolicyError(
             `Security policy blocked network access to ${blockedNavigation ?? source}`,
           );
+        }
+        if (
+          navigationFailure &&
+          !["net::ERR_ABORTED", "net::ERR_INVALID_ARGUMENT"].includes(navigationFailure)
+        ) {
+          throw new SourceNetworkError(
+            navigationFailure,
+            error instanceof Error ? error : undefined,
+          );
+        }
+        if (error instanceof Error && error.name === "TimeoutError") {
+          throw new SourceNetworkError("ETIMEDOUT", error);
         }
         // Non-navigable resources (Markdown, JSON, binary files, ...) make the
         // browser begin a download, so page.goto rejects with
@@ -303,6 +324,14 @@ export class BrowserFetcher implements ContentFetcher {
       // ended up loaded, not from the one page.goto() first returned.
       response = lastMainFrameResponse ?? response;
       const finalStatus = response.status();
+      if (
+        finalStatus !== 429 &&
+        (finalStatus === 401 ||
+          (response.headers()["content-type"]?.includes("html") &&
+            isAuthenticationPage(await page.content())))
+      ) {
+        throw new AuthenticationRequiredError(finalStatus);
+      }
       if (finalStatus === 404) {
         logger.debug(`Browser navigation to ${source} returned 404`);
         return {
@@ -423,6 +452,14 @@ export class BrowserFetcher implements ContentFetcher {
       } satisfies RawContent;
     }
     if (!response.ok()) {
+      if (
+        response.status() !== 429 &&
+        (response.status() === 401 ||
+          (response.headers()["content-type"]?.includes("html") &&
+            isAuthenticationPage(Buffer.from(await response.body()))))
+      ) {
+        throw new AuthenticationRequiredError(response.status());
+      }
       throw new HttpStatusError(
         `Browser request for ${source} returned status ${response.status()}`,
         true,
@@ -433,6 +470,9 @@ export class BrowserFetcher implements ContentFetcher {
     const contentType = response.headers()["content-type"] || "application/octet-stream";
     const { mimeType, charset } = MimeTypeUtils.parseContentType(contentType);
     const content = Buffer.from(await response.body());
+    if (MimeTypeUtils.isHtml(mimeType) && isAuthenticationPage(content)) {
+      throw new AuthenticationRequiredError(response.status());
+    }
 
     // The origin visit above does not clear every challenge, and the request
     // then gets the challenge page in place of the resource.

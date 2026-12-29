@@ -3,10 +3,15 @@ import type { CallToolResult } from "@modelcontextprotocol/server";
 /**
  * Creates a success response object in the format expected by the MCP server.
  * @param text The text content of the response.
+ * @param metadata Publication and freshness information captured with this response.
  * @returns The response object.
  */
-export function createResponse(text: string): CallToolResult {
+export function createResponse(
+  text: string,
+  metadata?: Record<string, unknown>,
+): CallToolResult {
   return {
+    ...(metadata ? { _meta: metadata } : {}),
     content: [
       {
         type: "text",

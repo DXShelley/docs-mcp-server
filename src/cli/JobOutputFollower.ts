@@ -92,10 +92,22 @@ export function followJobLogs(
 ): JobOutputFollower {
   const label = (job: PipelineJob) =>
     `${job.library}${job.version ? ` v${job.version}` : ""}`;
+  let lastAction = "";
+  let startedLogged = false;
   return new JobOutputFollower(eventBus, {
     onStatus: (job) => {
-      if (job.status === PipelineJobStatus.RUNNING) {
+      if (job.status === PipelineJobStatus.RUNNING && !startedLogged) {
+        startedLogged = true;
         logger.info(`🚀 ${verb} ${label(job)}...`);
+      }
+      if (job.activity) {
+        const action = `${job.activity.segment}:${job.activity.action}:${job.activity.remoteStep?.status ?? ""}`;
+        if (action !== lastAction) {
+          lastAction = action;
+          logger.info(
+            `🔄 ${label(job)}: ${job.activity.actor} · ${job.activity.action}${job.activity.remoteStep ? ` (${job.activity.remoteStep.conclusion ?? job.activity.remoteStep.status})` : ""}${job.activity.source ? ` · ${job.activity.source}` : ""}`,
+          );
+        }
       }
     },
     onProgress: (job, progress) => {

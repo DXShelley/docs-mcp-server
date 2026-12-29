@@ -122,6 +122,7 @@ export class WebScraperStrategy extends BaseScraperStrategy {
     signal?: AbortSignal,
   ) {
     return {
+      onActivity: options.onActivity,
       signal,
       followRedirects: options.followRedirects,
       // The caller's headers are for the site the scrape starts on (see
@@ -581,6 +582,7 @@ export class WebScraperStrategy extends BaseScraperStrategy {
           logger.debug(
             `Selected ${pipeline.constructor.name} for content type "${rawContent.mimeType}" (${url})`,
           );
+          options.onActivity?.("Parsing content", effectiveSource);
           processed = await pipeline.process(
             { ...rawContent, source: effectiveSource },
             options,

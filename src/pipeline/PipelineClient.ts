@@ -9,7 +9,11 @@ import type { RemoteEventProxy } from "../events/RemoteEventProxy";
 import { EventType } from "../events/types";
 import type { ScraperOptions } from "../scraper/types";
 import type { ApiClient } from "../services/apiClient";
-import { normalizeVersionLabel } from "../store/types";
+import {
+  normalizeVersionLabel,
+  type RefreshStatus,
+  type VersionRef,
+} from "../store/types";
 import { logger } from "../utils/logger";
 import {
   type EnqueueScrapeOptions,
@@ -60,6 +64,15 @@ function toEnqueueError(error: unknown, failure: string): Error {
  * Implements {@link IPipeline} by delegating every operation to a remote worker.
  */
 export class PipelineClient implements IPipeline {
+  /** @param ref Exact target. @param mode Explicit policy. @param resume Clear a pause. @returns Worker's saved policy. */
+  async configureRefresh(ref: VersionRef, mode: RefreshStatus["mode"], resume = false) {
+    return this.client.configureRefresh.mutate({ ...ref, mode, resume });
+  }
+
+  /** @param jobId Candidate identity. @param fingerprint Exact displayed candidate. @returns Requeued job ID. */
+  async approveCollection(jobId: string, fingerprint: string): Promise<string> {
+    return (await this.client.approveCollection.mutate({ id: jobId, fingerprint })).jobId;
+  }
   /**
    * @param client The worker's API client. Whoever created it closes it.
    * @param eventBus The local bus that the worker's relayed job events arrive on.
@@ -153,6 +166,11 @@ export class PipelineClient implements IPipeline {
       logger.error(`❌ Failed to get jobs from external worker: ${error}`);
       throw error;
     }
+  }
+
+  /** Reads persisted transitions from the worker. @param jobId Job identity. @param after Last sequence read. @returns Ordered timeline page. */
+  async getJobHistory(jobId: string, after = 0) {
+    return this.client.getJobHistory.query({ id: jobId, after });
   }
 
   async cancelJob(jobId: string): Promise<void> {

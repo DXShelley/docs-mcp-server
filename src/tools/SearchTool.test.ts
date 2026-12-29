@@ -17,7 +17,7 @@ describe("SearchTool", () => {
     mockDocService = {
       validateLibraryExists: vi.fn(),
       findBestVersion: vi.fn(),
-      searchStore: vi.fn(),
+      searchPublished: vi.fn(),
       listLibraries: vi.fn(),
     };
 
@@ -43,7 +43,10 @@ describe("SearchTool", () => {
   ];
 
   it("searches the exact version with the default or given limit", async () => {
-    (mockDocService.searchStore as Mock).mockResolvedValue(mockSearchResults);
+    (mockDocService.searchPublished as Mock).mockResolvedValue({
+      results: mockSearchResults,
+      metadata: { searchMode: "fts" },
+    });
     const cases: Array<{ label: string; limit?: number; expectedLimit: number }> = [
       { label: "default limit", expectedLimit: 5 },
       { label: "given limit", limit: 10, expectedLimit: 10 },
@@ -58,7 +61,7 @@ describe("SearchTool", () => {
       });
 
       expect
-        .soft(mockDocService.searchStore, label)
+        .soft(mockDocService.searchPublished, label)
         .toHaveBeenLastCalledWith("test-lib", "1.0.0", "test query", expectedLimit);
       expect.soft(result.results, label).toEqual(mockSearchResults);
     }
@@ -93,7 +96,7 @@ describe("SearchTool", () => {
         .soft(searchTool.execute({ ...baseOptions, version, exactMatch: true }), label)
         .rejects.toThrow("Version latest for library test-lib not found in store");
     }
-    expect(mockDocService.searchStore).not.toHaveBeenCalled();
+    expect(mockDocService.searchPublished).not.toHaveBeenCalled();
   });
 
   it("should name the stored library and its versions when the request uses other casing", async () => {
@@ -128,7 +131,10 @@ describe("SearchTool", () => {
   });
 
   it("searches the version findBestVersion resolves the request to", async () => {
-    (mockDocService.searchStore as Mock).mockResolvedValue(mockSearchResults);
+    (mockDocService.searchPublished as Mock).mockResolvedValue({
+      results: mockSearchResults,
+      metadata: { searchMode: "fts" },
+    });
     const cases: Array<{
       label: string;
       version?: string;
@@ -137,7 +143,7 @@ describe("SearchTool", () => {
     }> = [
       { label: "range", version: "1.x", bestMatch: "1.2.0", hasUnversioned: false },
       {
-        // searchStore normalizes null to "" and searches the unversioned docs
+        // searchPublished normalizes null to "" and searches the unversioned docs
         label: "no matching version, unversioned docs",
         version: "2.0.0",
         bestMatch: null,
@@ -172,7 +178,7 @@ describe("SearchTool", () => {
         .soft(mockDocService.findBestVersion, label)
         .toHaveBeenLastCalledWith("test-lib", version);
       expect
-        .soft(mockDocService.searchStore, label)
+        .soft(mockDocService.searchPublished, label)
         .toHaveBeenLastCalledWith("test-lib", bestMatch, "test query", 5);
       expect.soft(result.results, label).toEqual(mockSearchResults);
     }
@@ -180,7 +186,7 @@ describe("SearchTool", () => {
 
   it("passes a store error on unchanged", async () => {
     const cases: Array<{
-      method: "validateLibraryExists" | "findBestVersion" | "searchStore";
+      method: "validateLibraryExists" | "findBestVersion" | "searchPublished";
       error: Error;
     }> = [
       {
@@ -191,7 +197,7 @@ describe("SearchTool", () => {
         method: "findBestVersion",
         error: new VersionNotFoundInStoreError("test-lib", "nonexistent", ["1.0.0"]),
       },
-      { method: "searchStore", error: new Error("Search index corrupted") },
+      { method: "searchPublished", error: new Error("Search index corrupted") },
     ];
 
     for (const { method, error } of cases) {
@@ -200,7 +206,10 @@ describe("SearchTool", () => {
         bestMatch: "1.0.0",
         hasUnversioned: false,
       });
-      (mockDocService.searchStore as Mock).mockResolvedValue([]);
+      (mockDocService.searchPublished as Mock).mockResolvedValue({
+        results: [],
+        metadata: { searchMode: "fts" },
+      });
       (mockDocService[method] as Mock).mockRejectedValueOnce(error);
 
       await expect.soft(searchTool.execute(baseOptions), method).rejects.toBe(error);

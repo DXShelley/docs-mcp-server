@@ -78,11 +78,17 @@ export class GitHubRepoProcessor {
     etag?: string | null,
     headers?: Record<string, string>,
     signal?: AbortSignal,
+    onActivity?: ScraperOptions["onActivity"],
   ): Promise<RawContent> {
     const { owner, repo, branch } = repoInfo;
     const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
 
-    const rawContent = await this.httpFetcher.fetch(rawUrl, { signal, etag, headers });
+    const rawContent = await this.httpFetcher.fetch(rawUrl, {
+      signal,
+      etag,
+      headers,
+      onActivity,
+    });
 
     // Override GitHub's generic 'text/plain' or 'application/octet-stream' MIME type with file extension-based detection
     const detectedMimeType = MimeTypeUtils.detectMimeTypeFromPath(filePath);
@@ -120,6 +126,7 @@ export class GitHubRepoProcessor {
       item.etag,
       headers,
       signal,
+      options.onActivity,
     );
 
     // Return the status directly - BaseScraperStrategy handles NOT_MODIFIED and NOT_FOUND
@@ -145,6 +152,7 @@ export class GitHubRepoProcessor {
         // and provide no additional value over direct HTML parsing with Cheerio.
         const gitHubOptions = { ...options, scrapeMode: ScrapeMode.Fetch };
 
+        options.onActivity?.("Parsing content", item.url);
         processed = await pipeline.process(rawContent, gitHubOptions, this.httpFetcher);
         break;
       }

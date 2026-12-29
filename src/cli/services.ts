@@ -6,8 +6,10 @@ import type { Backend } from "../services/backend";
 let activeAppServer: AppServer | null = null;
 let activeMcpStdioServer: StdioServerHandle | null = null;
 let activeBackend: Backend | null = null;
+let activeCollectionAbort: AbortController | null = null;
 
 export interface GlobalServices {
+  collectionAbort?: AbortController | null;
   appServer?: AppServer;
   mcpStdioServer?: StdioServerHandle;
   /** The backend a long-running server serves; closed after the server stops. */
@@ -18,9 +20,16 @@ export interface GlobalServices {
  * Registers global services for shutdown handling
  */
 export function registerGlobalServices(services: GlobalServices): void {
+  if ("collectionAbort" in services)
+    activeCollectionAbort = services.collectionAbort ?? null;
   if (services.appServer) activeAppServer = services.appServer;
   if (services.mcpStdioServer) activeMcpStdioServer = services.mcpStdioServer;
   if (services.backend) activeBackend = services.backend;
+}
+
+/** Returns the standalone collector's cancellation handle, without opening a backend. */
+export function getActiveCollectionAbort(): AbortController | null {
+  return activeCollectionAbort;
 }
 
 export function getActiveAppServer(): AppServer | null {

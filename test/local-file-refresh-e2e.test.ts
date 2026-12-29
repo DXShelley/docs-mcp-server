@@ -12,6 +12,7 @@ import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { ZipArchive } from "archiver";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PipelineJobStatus } from "../src/pipeline/types";
@@ -45,7 +46,7 @@ describe("Local file refresh E2E", () => {
     await fs.utimes(file, mtime, mtime);
   }
 
-  const fileUrl = (name: string) => `file://${root}/${name}`;
+  const fileUrl = (name: string) => pathToFileURL(path.join(root, name)).href;
 
   /** Writes a ZIP archive into the directory with the given members. */
   async function writeZip(name: string, members: Record<string, string>) {
@@ -150,8 +151,9 @@ describe("Local file refresh E2E", () => {
     // The pattern names the folder, not the file: a crawl never enters it.
     await h.updateStoredOptions({ excludePatterns: ["**/private"] });
     const refresh = await h.refresh();
-
-    expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(refresh.failure?.code).toBe("SHRINKAGE");
+    expect(await h.contentOf(fileUrl("private/guide.md"))).toContain("Private notes");
+    expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(h.outcomeOf(fileUrl("private/guide.md"))).toBe(PageOutcome.Excluded);
     expect(await h.storedUrls()).toEqual([fileUrl("index.md")]);
   });
@@ -169,8 +171,8 @@ describe("Local file refresh E2E", () => {
 
     h.config.scraper.security.fileAccess.includeHidden = false;
     const refresh = await h.refresh();
-
-    expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(refresh.failure?.code).toBe("SHRINKAGE");
+    expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(h.outcomeOf(fileUrl(".draft.md"))).toBe(PageOutcome.Excluded);
     expect(h.outcomeOf(fileUrl(".notes/todo.md"))).toBe(PageOutcome.Excluded);
     expect(await h.storedUrls()).toEqual([fileUrl("index.md")]);
@@ -189,8 +191,8 @@ describe("Local file refresh E2E", () => {
 
     h.config.scraper.security.fileAccess.followSymlinks = false;
     const refresh = await h.refresh();
-
-    expect(refresh.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(refresh.failure?.code).toBe("SHRINKAGE");
+    expect((await h.approve(refresh)).status).toBe(PipelineJobStatus.COMPLETED);
     expect(h.outcomeOf(fileUrl("alias.md"))).toBe(PageOutcome.Excluded);
     expect(h.outcomeOf(fileUrl("linked/guide.md"))).toBe(PageOutcome.Excluded);
     expect(await h.storedUrls()).toEqual([fileUrl("real/guide.md")]);

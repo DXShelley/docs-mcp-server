@@ -1,10 +1,12 @@
 import type { AppConfig } from "../utils/config";
 import { createContentAssemblyStrategy } from "./assembly/ContentAssemblyStrategyFactory";
+import type { ChunkReader } from "./assembly/snapshotReader";
 import type { DocumentStore } from "./DocumentStore";
 import {
   type DbChunkRank,
   type DbPageChunk,
   normalizeVersionLabel,
+  type PublishedSearchResult,
   type StoreSearchResult,
 } from "./types";
 
@@ -31,17 +33,33 @@ export class DocumentRetrieverService {
     query: string,
     limit?: number,
   ): Promise<StoreSearchResult[]> {
+    return (await this.searchWithMetadata(library, version, query, limit)).results;
+  }
+
+  /** @param library Resolved library. @param version Exact bucket. @param query Search text. @param limit Hit limit. @returns Snapshot content and metadata, including zero hits. */
+  async searchWithMetadata(
+    library: string,
+    version: string | null | undefined,
+    query: string,
+    limit?: number,
+  ): Promise<PublishedSearchResult> {
     const normalizedVersion = normalizeVersionLabel(version);
 
-    const initialResults = await this.documentStore.findByContent(
+    const snapshot = await this.documentStore.captureSearch(
       library,
       normalizedVersion,
       query,
       limit ?? 10,
     );
+    const initialResults = snapshot.hits;
+    const metadata = {
+      batchId: snapshot.freshness?.batchId,
+      freshness: snapshot.freshness,
+      searchMode: snapshot.searchMode,
+    };
 
     if (initialResults.length === 0) {
-      return [];
+      return { results: [], metadata };
     }
 
     // Group initial results by URL
@@ -60,7 +78,11 @@ export class DocumentRetrieverService {
           normalizedVersion,
           url,
           cluster,
+          snapshot.reader,
         );
+        result.batchId = snapshot.freshness?.batchId;
+        result.freshness = snapshot.freshness;
+        result.searchMode = snapshot.searchMode;
         results.push(result);
       }
     }
@@ -70,7 +92,7 @@ export class DocumentRetrieverService {
     // the highly relevant one appears first in the final list.
     results.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 
-    return results;
+    return { results, metadata };
   }
 
   /**
@@ -103,6 +125,7 @@ export class DocumentRetrieverService {
     version: string,
     url: string,
     initialChunks: (DbPageChunk & DbChunkRank)[],
+    reader: ChunkReader,
   ): Promise<StoreSearchResult> {
     // Extract processed and source MIME types from page-level fields.
     // Convert null to undefined for consistency.
@@ -129,7 +152,7 @@ export class DocumentRetrieverService {
       library,
       version,
       initialChunks,
-      this.documentStore,
+      reader,
     );
 
     const content = strategy.assembleContent(selectedChunks);

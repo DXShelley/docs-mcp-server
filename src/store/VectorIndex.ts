@@ -500,12 +500,14 @@ export class VectorIndex {
    * @param url - Page URL (included in chunk header and error context).
    * @param title - Page title (included in chunk header).
    * @param chunks - Chunks to embed in order.
+   * @param onActivity Reports actual embedding batch boundaries without text content.
    * @returns Padded embedding vector for each chunk, or empty array if vector search is disabled.
    */
   async embedPageChunks(
     url: string,
     title: string,
     chunks: Chunk[],
+    onActivity?: (action: string) => void,
   ): Promise<number[][]> {
     if (!this.vectorSearchEnabled || chunks.length === 0) {
       return [];
@@ -543,8 +545,10 @@ export class VectorIndex {
       );
 
       try {
+        onActivity?.("Generating embedding batch");
         const batchEmbeddings = await this.embedDocumentsWithRetry(batchTexts);
         rawEmbeddings.push(...batchEmbeddings);
+        onActivity?.("Embedding batch completed");
       } catch (error) {
         throw this.createEmbeddingConnectionError(error, {
           url,

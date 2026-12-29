@@ -15,6 +15,7 @@ describe("RefreshVersionTool", () => {
 
     mockPipeline = {
       enqueueRefreshJob: vi.fn().mockResolvedValue(MOCK_JOB_ID),
+      approveCollection: vi.fn().mockResolvedValue(MOCK_JOB_ID),
       waitForJobCompletion: vi.fn().mockResolvedValue(undefined),
       getJob: vi.fn().mockResolvedValue({
         id: MOCK_JOB_ID,
@@ -48,5 +49,37 @@ describe("RefreshVersionTool", () => {
 
     expect(result).toEqual({ jobId: MOCK_JOB_ID });
     expect(mockPipeline.waitForJobCompletion).not.toHaveBeenCalled();
+  });
+
+  it("approves the exact candidate of the requested version", async () => {
+    vi.mocked(mockPipeline.getJob).mockResolvedValue({
+      library: "Test-Lib",
+      version: "stable",
+    } as PipelineJob);
+    await expect(
+      refreshTool.execute({
+        library: "test-lib",
+        version: " stable ",
+        approveJobId: MOCK_JOB_ID,
+        fingerprint: "inspected",
+      }),
+    ).resolves.toEqual({ jobId: MOCK_JOB_ID });
+    expect(mockPipeline.approveCollection).toHaveBeenCalledWith(MOCK_JOB_ID, "inspected");
+  });
+
+  it("rejects approval for a different library version", async () => {
+    vi.mocked(mockPipeline.getJob).mockResolvedValue({
+      library: "other",
+      version: "stable",
+    } as PipelineJob);
+    await expect(
+      refreshTool.execute({
+        library: "test-lib",
+        version: "stable",
+        approveJobId: MOCK_JOB_ID,
+        fingerprint: "inspected",
+      }),
+    ).rejects.toThrow("does not belong");
+    expect(mockPipeline.approveCollection).not.toHaveBeenCalled();
   });
 });

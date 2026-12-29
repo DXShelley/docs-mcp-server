@@ -25,6 +25,7 @@ export interface SearchToolResultError {
 
 export interface SearchToolResult {
   results: StoreSearchResult[];
+  metadata?: Pick<StoreSearchResult, "batchId" | "freshness" | "searchMode">;
 }
 
 /**
@@ -114,15 +115,16 @@ export class SearchTool {
 
       // Note: versionToSearch can be string | null | undefined here.
       // searchStore handles null/undefined by normalizing to "".
-      const results = await this.docService.searchStore(
+      const response = await this.docService.searchPublished(
         library,
         versionToSearch,
         query,
         limit,
       );
+      const { results } = response;
       logger.info(`✅ Found ${results.length} matching results`);
 
-      return { results };
+      return response;
     } catch (error) {
       logger.error(
         `❌ Search failed: ${error instanceof Error ? error.message : "Unknown error"}`,

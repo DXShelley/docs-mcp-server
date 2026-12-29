@@ -83,6 +83,10 @@ export type DbQueryResult<T> = T | undefined;
  * Search result type returned by the DocumentRetrieverService
  */
 export interface StoreSearchResult {
+  /** Publication used for both the match and its assembled context. */
+  batchId?: string;
+  freshness?: RefreshStatus;
+  searchMode?: "hybrid" | "fts" | "fts-fallback";
   url: string;
   /**
    * Where the content was actually retrieved from, when that differs from
@@ -98,6 +102,32 @@ export interface StoreSearchResult {
   score: number | null;
   mimeType?: string | null;
   sourceMimeType?: string | null;
+}
+
+/** Persisted refresh state with derived freshness deadlines, in epoch milliseconds. */
+export interface RefreshStatus {
+  mode: "manual" | "tracking" | "fixed";
+  batchId: string;
+  publishedAt: number | null;
+  checkedAt: number | null;
+  verifiedAt: number | null;
+  queriedAt: number | null;
+  nextAttemptAt: number | null;
+  retryCount: number;
+  pausedReason: string | null;
+  lastError: string | null;
+  dueAt: number | null;
+  overdue: boolean;
+}
+
+/** A search response whose metadata comes from the same snapshot, including zero hits. */
+export interface PublishedSearchResult {
+  results: StoreSearchResult[];
+  metadata: {
+    batchId?: string;
+    freshness?: RefreshStatus;
+    searchMode: "hybrid" | "fts" | "fts-fallback";
+  };
 }
 
 /**
@@ -165,6 +195,8 @@ export interface VersionRef {
 
 /** A version found or claimed in the store. */
 export interface ResolvedVersion {
+  /** An identical update already owns this version. */
+  activeJobId?: string;
   versionId: number;
   /** The library's stored display name. */
   library: string;
@@ -293,6 +325,7 @@ export function normalizeVersionRef(ref: VersionRef): VersionRef {
  * Aggregates status, progress and document statistics.
  */
 export interface VersionSummary {
+  freshness?: RefreshStatus;
   id: number;
   ref: VersionRef;
   status: VersionStatus;
@@ -623,6 +656,8 @@ export interface PageContentOptions {
  * A window of consecutive chunks of a stored page, assembled for its content type.
  */
 export interface PageContentResult {
+  batchId?: string;
+  freshness?: RefreshStatus;
   url: string;
   title: string | null;
   contentType: string | null;
@@ -657,6 +692,8 @@ export interface PageListItem {
  * Result of listing pages for a library version.
  */
 export interface ListPagesResult {
+  batchId?: string;
+  freshness?: RefreshStatus;
   library: string;
   version: string;
   total: number;

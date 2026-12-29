@@ -1,0 +1,61 @@
+{
+  "timestamp": "2026-12-28T10:50:48.311Z",
+  "node": "v24.19.0",
+  "platform": "win32",
+  "hardware": {
+    "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "logicalCpus": 12,
+    "totalRam": 34098991104,
+    "freeRam": 6307950592
+  },
+  "dataset": {
+    "pages": 1000,
+    "chunks": 10000,
+    "dimensions": 1536,
+    "model": "repository deterministic trigram fixture (offline, not real model inference)",
+    "generatedCharacters": 4634700
+  },
+  "scope": "Same process, SQLite on disk, real vector/FTS indexes and atomic update; excludes HTTP crawling, Chromium and real model inference. Before/during/after compare this implementation, not a separate historical binary.",
+  "before": {
+    "samples": 200,
+    "p50Ms": 113.00879999999597,
+    "p95Ms": 133.51499999999942,
+    "maxMs": 142.92669999999634
+  },
+  "during": {
+    "samples": 1376,
+    "p50Ms": 117.41960000000836,
+    "p95Ms": 141.10050000000047,
+    "maxMs": 168.87080000000424
+  },
+  "after": {
+    "samples": 200,
+    "p50Ms": 119.19329999998445,
+    "p95Ms": 138.49099999997998,
+    "maxMs": 156.8015000000014
+  },
+  "p95IncreasePercent": 5.681384114145294,
+  "p95TargetMet": true,
+  "errors": 0,
+  "elapsedMs": 223224.9034,
+  "stages": {
+    "collectMs": 56965.405199999994,
+    "indexMs": 153375.5711,
+    "assessMs": 994.0103999999992,
+    "publishMs": 11809.027600000001
+  },
+  "cpuMs": {
+    "user": 88875,
+    "system": 136204
+  },
+  "peakBytes": {
+    "rss": 646840320,
+    "heap": 111175808,
+    "database": 235716608,
+    "wal": 158537632,
+    "staging": 67844700,
+    "downloads": 0
+  },
+  "maxEventLoopDelayMs": 13077.839871,
+  "publishedChunks": 10000
+}

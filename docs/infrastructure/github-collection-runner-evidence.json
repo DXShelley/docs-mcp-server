@@ -1,0 +1,105 @@
+{
+  "repository": "DXShelley/docs-mcp-server",
+  "ref": "collection-v1-20261224.1",
+  "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+  "producerVersion": "3.7.1",
+  "rulesetId": 30411001,
+  "ciRunId": 51554073336,
+  "run": {
+    "id": 51557141297,
+    "attempt": 1,
+    "workflowId": 466652929,
+    "event": "workflow_dispatch",
+    "url": "https://github.com/DXShelley/docs-mcp-server/actions/runs/51557141297",
+    "conclusion": "success",
+    "jobId": 159343043824,
+    "runnerGroup": "GitHub Actions",
+    "runnerName": "GitHub Actions 1000002026"
+  },
+  "request": {
+    "schemaVersion": 1,
+    "jobId": "fdf099a2-0268-4ad8-88d8-aef57e95969f",
+    "attemptId": "02789b6b-3d7f-45c9-b202-ae725301661d",
+    "sourceUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+    "library": "runner-validation-python",
+    "version": "3.9.7",
+    "options": {
+      "maxPages": 1,
+      "maxDepth": 0,
+      "scope": "subpages",
+      "followRedirects": true,
+      "maxConcurrency": 3,
+      "scrapeMode": "playwright",
+      "preserveHashes": false,
+      "includePatterns": [],
+      "excludePatterns": [],
+      "excludeSelectors": []
+    },
+    "networkPolicy": {
+      "mode": "open",
+      "allowedHosts": [],
+      "allowedCidrs": [],
+      "allowPrivateNetworks": false,
+      "allowInvalidTls": false
+    }
+  },
+  "artifact": {
+    "id": 17754734666,
+    "name": "docs-collection-02789b6b-3d7f-45c9-b202-ae725301661d",
+    "bytes": 3948,
+    "zipDigest": "sha256:5aea90a52fb72454c7faec464face0f379191ec9498049f5fa84d537304f1212",
+    "createdAt": "2026-12-24T09:37:52Z",
+    "expiresAt": "2026-12-31T09:37:51Z"
+  },
+  "validation": {
+    "validatedAt": "2026-12-24T09:43:11.015Z",
+    "manifest": {
+      "schemaVersion": 1,
+      "producerVersion": "3.7.1",
+      "jobId": "fdf099a2-0268-4ad8-88d8-aef57e95969f",
+      "attemptId": "02789b6b-3d7f-45c9-b202-ae725301661d",
+      "library": "runner-validation-python",
+      "version": "3.9.7",
+      "sourceUrl": "https://docs.python.org/release/3.9.7/library/base64.html",
+      "requestFingerprint": "d18e840caea8adb0e8417e72c3a11a7f1bb4ac56cecc8edbd60d0bce5292cca9",
+      "runId": 51557141297,
+      "runAttempt": 1,
+      "headSha": "c2e6a26de8292a6b2f60501a275d47d4fa8dc2de",
+      "startedAt": "2026-12-24T09:37:49.901Z",
+      "completedAt": "2026-12-24T09:37:51.493Z",
+      "result": "complete",
+      "summary": {
+        "rejections": [],
+        "reason": "max-pages",
+        "outcomes": {
+          "stored": 1
+        },
+        "failures": []
+      },
+      "payload": {
+        "file": "pages.ndjson",
+        "bytes": 14008,
+        "records": 1,
+        "sha256": "2c958cb7b086deb561db2c6b18eb868efad5c13c22c4e8763af429ae69edded5"
+      }
+    },
+    "pages": [
+      {
+        "url": "https://docs.python.org/release/3.9.7/library/base64.html",
+        "title": "base64 — Base16, Base32, Base64, Base85 Data Encodings — Python 3.9.7 documentation",
+        "chunks": 4
+      }
+    ],
+    "checks": [
+      "collection v1 schemas",
+      "request fingerprint",
+      "job and attempt",
+      "run and producer",
+      "two ordinary ZIP members",
+      "actual byte and record budgets",
+      "payload SHA-256",
+      "original URL",
+      "Python b64encode content"
+    ]
+  }
+}

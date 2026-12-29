@@ -51,8 +51,9 @@ export function replaceJob(
 /**
  * Subscribes to pipeline/library events and updates or invalidates the
  * affected queries. Call once, high in the tree (see `App.tsx` `Shell`).
+ * @returns Whether the live subscription is connected.
  */
-export function useLiveInvalidation(): void {
+export function useLiveInvalidation(): boolean {
   const utils = trpc.useUtils();
 
   const jobsTimer = useRef<number | null>(null);
@@ -85,6 +86,7 @@ export function useLiveInvalidation(): void {
       jobsTimer.current = window.setTimeout(() => {
         jobsTimer.current = null;
         utils.getJobs.invalidate();
+        utils.getJobHistory.invalidate();
       }, DEBOUNCE_MS);
     },
     [utils],
@@ -98,5 +100,14 @@ export function useLiveInvalidation(): void {
     [],
   );
 
-  useEventsSubscription(LIVE_EVENTS_INPUT, onEvent);
+  const subscription = useEventsSubscription(LIVE_EVENTS_INPUT, onEvent);
+  const connected = subscription.status === "pending";
+  useEffect(() => {
+    if (connected) {
+      utils.getJobs.invalidate();
+      utils.getJobHistory.invalidate();
+      utils.listLibraries.invalidate();
+    }
+  }, [connected, utils]);
+  return connected;
 }

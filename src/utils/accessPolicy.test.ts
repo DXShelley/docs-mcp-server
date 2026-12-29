@@ -75,6 +75,24 @@ async function expectNetworkDecisions(cases: NetworkCase[]): Promise<void> {
 }
 
 describe("ScraperAccessPolicy", () => {
+  it("denies private runner addresses despite explicit host and CIDR exceptions", async () => {
+    const security = createSecurityConfig({
+      network: {
+        mode: "allowlist",
+        allowedHosts: ["internal.example"],
+        allowedCidrs: ["127.0.0.0/8"],
+      },
+    });
+    security.publicOnly = true;
+    lookupMock.mockResolvedValue([{ address: "127.0.0.1", family: 4 }]);
+    const policy = new ScraperAccessPolicy(security);
+    await expect(
+      policy.assertNetworkUrlAllowed("http://internal.example/metadata"),
+    ).rejects.toThrow(AccessPolicyError);
+    await expect(
+      policy.assertNetworkUrlAllowed("http://127.0.0.1/metadata"),
+    ).rejects.toThrow(AccessPolicyError);
+  });
   beforeEach(() => {
     vol.reset();
     lookupMock.mockReset();

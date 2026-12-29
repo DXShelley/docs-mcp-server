@@ -1,5 +1,8 @@
+import type { CollectionFailure } from "../scraper/failures";
 import type { ScraperOptions, ScraperProgressEvent } from "../scraper/types";
+import type { CollectionLease } from "../store/CollectionStore";
 import type { VersionStatus } from "../store/types";
+import type { CollectionPhase } from "./collection/types";
 
 /**
  * Represents the possible states of a pipeline job.
@@ -40,6 +43,19 @@ export type PublicScraperProgressEvent = Omit<ScraperProgressEvent, "result"> & 
  * Contains only serializable fields suitable for JSON transport.
  */
 export interface PipelineJob {
+  /** Persisted display progress, independent of execution checkpoints. */
+  activity?: JobActivity;
+  /** Safe metrics and exact approval token; no document bodies or credentials. */
+  quality?: {
+    fingerprint: string;
+    pages: number;
+    chars: number;
+    previousPages: number;
+    previousChars: number;
+    blocked: boolean;
+  };
+  candidateExpiresAt?: number;
+  automatic?: boolean;
   /** Unique identifier for the job. */
   id: string;
   /** The library name associated with the job. */
@@ -84,6 +100,62 @@ export interface PipelineJob {
   sourceUrl: string | null;
   /** Stored scraper options for reproducibility. */
   scraperOptions: ScraperOptions | null;
+  /** Managed collection phase; historical ordinary jobs omit it. */
+  phase?: CollectionPhase;
+  /** Number of remote collection attempts already created, excluding API/import retries. */
+  attempt?: number;
+  /** Local indexing checkpoints, separate from collection page counts. */
+  importProgress?: { pagesProcessed: number; pagesTotal: number; chunksIndexed: number };
+  /** Sanitized terminal failure or recoverable GitHub connection diagnostic. */
+  failure?: CollectionFailure;
+}
+
+/** Current observed work; timestamps are milliseconds since the epoch. */
+export interface JobActivity {
+  failureCode?: CollectionFailure["code"];
+  segment: number;
+  segmentStartedAt: number;
+  action: string;
+  actor: "server" | "github";
+  phase?: CollectionPhase;
+  phaseStartedAt: number;
+  actionStartedAt: number;
+  lastProgressAt: number;
+  observedAt: number;
+  remoteObservedAt?: number;
+  observationError?: boolean;
+  waiting?: boolean;
+  source?: string;
+  remoteStep?: {
+    number: number;
+    status: string;
+    conclusion: string | null;
+    startedAt: number | null;
+    completedAt: number | null;
+  };
+  counts: { pages: number; total?: number; indexed?: number; chunks?: number };
+}
+
+/** A significant transition, rather than a permanent per-page log. */
+export interface JobActivityEvent extends JobActivity {
+  sequence: number;
+  at: number;
+  status: PipelineJobStatus;
+  relatedJobId?: string;
+}
+
+/** Internal progress signal; only explicitly selected fields are persisted. */
+export interface JobActivityUpdate {
+  action?: string;
+  actor?: JobActivity["actor"];
+  source?: string;
+  waiting?: boolean;
+  record?: boolean;
+  newSegment?: boolean;
+  relatedJobId?: string;
+  remoteObservedAt?: number;
+  observationError?: boolean;
+  remoteStep?: JobActivityEvent["remoteStep"];
 }
 
 /**
@@ -116,4 +188,8 @@ export interface InternalPipelineJob
   resolveCompletion: () => void;
   /** Rejector function for the completion promise. */
   rejectCompletion: (reason?: unknown) => void;
+  /** Uses durable staging and publication rather than page-by-page replacement. */
+  managed?: boolean;
+  /** The current database execution fence, held only in the executor. */
+  collectionLease?: CollectionLease;
 }

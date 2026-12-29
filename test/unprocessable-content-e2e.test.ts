@@ -11,6 +11,7 @@
  * failure-rate accounting while genuine failures still abort the crawl.
  */
 
+import { HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { PipelineJobStatus } from "../src/pipeline/types";
 import { PageOutcome } from "../src/scraper/types";
@@ -98,17 +99,28 @@ describe("Unprocessable content gates E2E", () => {
   });
 
   it("aborts the crawl once genuine failures pass the threshold", async () => {
-    // The same site with the assets gone. Each 404 is a genuine child failure,
-    // so after the tenth attempt (two pages read, eight missing) the failure
-    // rate of 0.8 passes the default threshold and the crawl stops.
+    // Server failures count toward the threshold; missing children do not.
+    assetHeavySite((link) =>
+      site.respond(link, () => new HttpResponse(null, { status: 503 })),
+    );
+
+    const job = await h.scrape({ ignoreErrors: true });
+
+    expect(job.status).toBe(PipelineJobStatus.FAILED);
+    expect(job.failure?.stage).toBe("source");
+    expect(await h.storedUrls()).toEqual([]);
+    expect(site.wasRequested("/asset7")).toBe(true);
+    expect(site.wasRequested("/asset8")).toBe(false);
+  });
+
+  it("does not count missing child pages toward the failure threshold", async () => {
     assetHeavySite((link) => site.notFound(link));
 
     const job = await h.scrape();
 
-    expect(job.status).toBe(PipelineJobStatus.FAILED);
-    expect(job.errorMessage).toContain("Scrape aborted after 8/10 child pages failed");
-    expect(site.wasRequested("/asset7")).toBe(true);
-    expect(site.wasRequested("/asset8")).toBe(false);
+    expect(job.status).toBe(PipelineJobStatus.COMPLETED);
+    expect(site.wasRequested("/asset11")).toBe(true);
+    expect(await h.storedUrls()).toEqual(["/", "/one", "/two"].map(site.url));
   });
 
   it("fails loudly when the requested root itself is unprocessable", async () => {
@@ -119,10 +131,9 @@ describe("Unprocessable content gates E2E", () => {
     const job = await h.scrape();
 
     expect(job.status).toBe(PipelineJobStatus.FAILED);
-    // The type itself, not just the words "content type": a user who mistyped
-    // a URL needs to see what was actually served.
-    expect(job.errorMessage).toContain("application/octet-stream");
-    expect(job.errorMessage).toContain(site.url("/"));
+    expect(job.failure?.code).toBe("UNKNOWN");
+    expect(job.sourceUrl).toBe(site.url("/"));
+    expect(await h.storedUrls()).toEqual([]);
   });
 
   it("admits a script extension the mime package resolves to application/*", async () => {

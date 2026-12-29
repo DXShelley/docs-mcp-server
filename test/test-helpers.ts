@@ -219,13 +219,15 @@ export function startWorker(
  *
  * @param storePath The store directory.
  * @param configPath The config file to start it with.
+ * @param extraArgs Additional server flags, including a shared worker URL.
  * @returns The process and the web interface's URL; stop it with `stopChildProcess`.
  */
 export function startWeb(
   storePath: string,
   configPath: string,
+  extraArgs: string[] = [],
 ): Promise<{ process: ChildProcess; url: string }> {
-  return startLocalServer("web", storePath, configPath);
+  return startLocalServer("web", storePath, configPath, extraArgs);
 }
 
 async function startLocalServer(
@@ -403,17 +405,19 @@ export function writeTestConfig(
  * `delayMs`, so a scrape of it keeps running until it is cancelled.
  *
  * @param delayMs How long each page takes to answer.
+ * @param pageCount Number of linked pages; defaults to an unbounded chain.
  * @returns The site's URL and a function that stops it.
  */
 export async function startSlowSite(
   delayMs = 500,
+  pageCount = Infinity,
 ): Promise<{ url: string; close: () => Promise<void> }> {
   const server = createServer((request, response) => {
     const page = Number(request.url?.match(/\/p(\d+)/)?.[1] ?? 0);
     setTimeout(() => {
       response.writeHead(200, { "content-type": "text/html" });
       response.end(
-        `<html><body><h1>Page ${page}</h1><p>Slow page ${page}.</p><a href="/p${page + 1}">next</a></body></html>`,
+        `<html><body><h1>Page ${page}</h1><p>Slow page ${page}.</p>${page + 1 < pageCount ? `<a href="/p${page + 1}">next</a>` : ""}</body></html>`,
       );
     }, delayMs);
   });
@@ -450,10 +454,14 @@ export function restorePre017Libraries(db: Database): void {
  * Launch headless Chromium for the browser E2E tests. CI installs only the
  * full Chromium build (`playwright install --no-shell`), so this asks for it
  * instead of the headless shell Playwright launches by default.
+ * Uses the existing executable override when one is configured.
  * @returns The browser; close it when done.
  */
 export function launchChromium(): Promise<Browser> {
-  return chromium.launch({ channel: "chromium" });
+  return chromium.launch({
+    channel: "chromium",
+    executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+  });
 }
 
 /**

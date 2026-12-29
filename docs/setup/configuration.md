@@ -115,8 +115,21 @@ These variables are not settings in the config file:
 | `LOG_LEVEL` | `ERROR`, `WARN`, `INFO` or `DEBUG`. Without it, commands log at `INFO` in a terminal and `ERROR` otherwise. `--verbose` and `--quiet` win over it, and a server on stdio logs errors only. |
 | `OPENAI_API_KEY` and other provider credentials | Credentials of the embedding provider. See [Embedding Models](../guides/embedding-models.md#provider-credentials). |
 | `GITHUB_TOKEN`, `GH_TOKEN` | GitHub token for private repositories (see [GitHub Authentication](#github-authentication)). |
+| `DOCS_MCP_GITHUB_COLLECTION_TOKEN` | 专用于 GitHub runner 采集的 fine-grained PAT，仅授权一个采集仓库的 `Actions: write`。只由执行任务的服务进程读取，不进入配置文件、配置显示、事件或产物；不使用来源仓库的 `GITHUB_TOKEN` 或 `GH_TOKEN`。 |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` | Path to a Chromium executable to use for browser rendering. When it is set and the file exists, the server does not install Playwright's Chromium. |
 | `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` | Set to `1` to skip the automatic Chromium install on startup. |
+
+### GitHub runner 采集
+
+`githubCollection.repository` 和 `githubCollection.ref` 均为空时禁用。启用时同时设置仓库 `owner/repository` 和固定的受保护发布 tag；`refs/tags/` 前缀可省略。配置引用 tag 名称，不接受 branch ref。设置错误时明确报告配置问题。
+
+```yaml
+githubCollection:
+  repository: DXShelley/docs-mcp-server
+  ref: collection-v1-20261224.1
+```
+
+也可通过 `DOCS_MCP_GITHUB_COLLECTION_REPOSITORY`、`DOCS_MCP_GITHUB_COLLECTION_REF` 设置。执行任务的部署进程从 secret 管理器或环境读取 `DOCS_MCP_GITHUB_COLLECTION_TOKEN`；缺少凭据时报告 `GITHUB_CONFIG`，不把普通来源访问凭据发送给 runner。远程 worker 模式在 worker 上配置，由它协调采集与本机索引。仓库默认分支和 tag 的安装要求见 [GitHub 采集](../infrastructure/github-collection.md)。
 
 ## Command-Line Flags
 
@@ -150,7 +163,7 @@ docs-mcp-server --store-path /data/docs --read-only
 docs-mcp-server --server-name acme-docs --server-title "Acme Docs" --server-instructions-file /etc/acme/instructions.md
 ```
 
-The `scrape` command also takes per-job options, such as `--max-pages`, `--max-depth` and `--max-concurrency`, which override the matching `scraper` settings for that job.
+The `scrape` command also takes per-job options, such as `--max-pages` and `--max-depth`, which override the matching `scraper` settings for that job. It accepts `--max-concurrency` for compatibility, while the managed collection pipeline enforces a limit of one.
 
 ## The `config` Command
 
@@ -237,13 +250,13 @@ Bearer-token authentication for the MCP endpoint over HTTP. See [Authentication]
 
 ### Scraper (`scraper`)
 
-Settings for fetching and crawling. The `scrape` command can override `maxPages`, `maxDepth` and `maxConcurrency` for one job, and the `scrape_docs` MCP tool `maxPages` and `maxDepth`.
+Settings for fetching and crawling. The `scrape` command can override `maxPages` and `maxDepth` for one job, and the `scrape_docs` MCP tool supports both. The managed collection pipeline uses one worker, one active job and one page at a time; a higher `maxConcurrency` does not increase that limit. See [Refresh reliability](../guides/refresh-reliability.md).
 
 | Option | Default | Description |
 |:-------|:--------|:------------|
 | `maxPages` | `1000` | Maximum number of pages to crawl per job. |
 | `maxDepth` | `3` | Maximum link depth to traverse. |
-| `maxConcurrency` | `3` | Pages fetched at the same time within a job. It also sets how many jobs run at the same time. |
+| `maxConcurrency` | `1` | Compatibility setting for scraper callers; the managed collection pipeline enforces one active job and one page at a time. |
 | `jobHeartbeatMs` | `15000` | How often a process marks its running and queued jobs alive in the store (ms). A server that starts on the same store treats a job as interrupted only after four intervals without a mark, so use one value for every process on a store. |
 | `abortOnFailureRate` | `0.5` | Share of failed pages, from 0 to 1, above which a crawl stops. The start page does not count, and the check begins once 10 pages have finished. |
 | `preserveHashes` | `false` | Keep hash fragments as part of a page's identity, for documentation sites that route with hash URLs (see [Hash Route Behavior](#hash-route-behavior)). |

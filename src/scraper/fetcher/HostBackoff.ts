@@ -71,9 +71,10 @@ export class HostBackoff {
    *
    * @param url The URL about to be requested.
    * @param signal Aborts the wait.
+   * @param onWaiting Observes a real pause without changing its deadline.
    * @throws {CancellationError} When the signal aborts.
    */
-  async wait(url: string, signal?: AbortSignal): Promise<void> {
+  async wait(url: string, signal?: AbortSignal, onWaiting?: () => void): Promise<void> {
     const host = hostOf(url);
     // Re-read after each sleep: another request may have extended the pause.
     for (
@@ -81,6 +82,7 @@ export class HostBackoff {
       state && state.resumeAt > Date.now();
       state = this.hosts.get(host)
     ) {
+      onWaiting?.();
       await sleep(state.resumeAt - Date.now(), signal);
     }
   }

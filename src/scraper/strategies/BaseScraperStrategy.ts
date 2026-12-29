@@ -3,9 +3,14 @@ import { pathToFileURL, URL } from "node:url";
 import type { ProgressCallback } from "../../types";
 import { fileUrlToPathLoose } from "../../utils/accessPolicy";
 import type { AppConfig } from "../../utils/config";
-import { CancellationError, ScraperError } from "../../utils/errors";
+import { CancellationError, HttpStatusError, ScraperError } from "../../utils/errors";
 import { logger } from "../../utils/logger";
 import { normalizeUrl, type UrlNormalizerOptions } from "../../utils/url";
+import {
+  classifySourceFailure,
+  type ScrapeCompletion,
+  ScrapeCompletionError,
+} from "../failures";
 import { FetchStatus } from "../fetcher/types";
 import type { PipelineResult } from "../pipelines/types";
 import {
@@ -146,6 +151,11 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
   };
   protected completedChildPageAttempts = 0;
   protected failedChildPages = 0;
+  private completion: ScrapeCompletion = {
+    reason: "queue-exhausted",
+    outcomes: {},
+    failures: [],
+  };
   /** Rejected links during the current crawl, keyed by their described reason. */
   private linkRejections = new Map<string, { rejection: LinkRejection; count: number }>();
 
@@ -183,6 +193,11 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
   }
 
   protected options: BaseScraperStrategyOptions;
+
+  /** Re-fetches entry content so refresh can discover newly linked pages. */
+  protected shouldRediscoverRoot(_options: ScraperOptions): boolean {
+    return true;
+  }
   protected config: AppConfig;
 
   constructor(config: AppConfig, options: BaseScraperStrategyOptions = {}) {
@@ -465,7 +480,9 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
     if (item.fromLlmsTxt) {
       return false;
     }
-    return !this.isRequestedRoot(item, options) && !this.isRefreshDeletion(item, result);
+    return (
+      !this.isRequestedRoot(item, options) && result?.status !== FetchStatus.NOT_FOUND
+    );
   }
 
   /**
@@ -594,6 +611,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
         Pick<ScraperProgressEvent, "currentUrl" | "result" | "emptyPage" | "deleted">
       > = {},
     ): Promise<void> => {
+      this.completion.outcomes[outcome] = (this.completion.outcomes[outcome] ?? 0) + 1;
       const pagesScraped = ++this.pageCount;
 
       // Two routes can reach one document — an llms.txt `.md` entry and the
@@ -673,10 +691,15 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       }
 
       // Pass signal to processItem
+      options.onActivity?.("Fetching source", item.url);
       const result = await this.processItem(item, options, signal);
       throwIfCrawlAborted();
 
       if (result.status === FetchStatus.NOT_MODIFIED) {
+        // A validated Markdown representation still wins over rediscovered HTML.
+        this.storedIdentities.add(
+          this.canonicalizeStoredUrl(item.identityUrl ?? item.url, options),
+        );
         // File/page hasn't changed, skip processing but count as processed
         logger.debug(`Page unchanged (304): ${item.url}`);
         await report(PageOutcome.Unchanged);
@@ -724,17 +747,8 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
         // and a dead entry there shouldn't abort a scrape whose real root URL
         // resolved fine (see llmstxt-discovery spec: llms.txt link failures
         // are not supposed to fail the overall scrape).
-        if (
-          this.isRequestedRoot(item, options) &&
-          !deletesStoredPage &&
-          !hasNewFallbackQueueItem
-        ) {
-          throw new ScraperError(`Root page not found: ${item.url}`, false);
-        }
-
-        if (!deletesStoredPage) {
-          this.recordChildPageFailure(item, options);
-          ensureFailureRateWithinThreshold();
+        if (this.isRequestedRoot(item, options) && !hasNewFallbackQueueItem) {
+          throw new HttpStatusError(`Root page not found: ${item.url}`, false, 404);
         }
 
         throwIfCrawlAborted();
@@ -770,6 +784,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       }
 
       if (result.status !== FetchStatus.SUCCESS) {
+        this.completion.failures.push(classifySourceFailure(undefined));
         // Unreachable while FetchStatus has only the four handled members, but
         // reporting here keeps "every dequeued item reaches exactly one
         // outcome" true by construction rather than by enumeration.
@@ -836,6 +851,14 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       // the index.
       const producedContent =
         !!result.content?.textContent?.trim() && (result.content.chunks?.length ?? 0) > 0;
+      if (result.pipelineFailed || (result.content?.errors?.length ?? 0) > 0) {
+        this.completion.failures.push({
+          code: "PARSE",
+          stage: "source",
+          retryable: false,
+          message: "A page could not be completely parsed; collection is incomplete.",
+        });
+      }
       if (result.content && producedContent) {
         await report(PageOutcome.Stored, {
           currentUrl: finalUrl,
@@ -955,6 +978,14 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       return [...(result.queueItems ?? []), ...linkQueueItems];
     } catch (error) {
       if (
+        !crawl.abortError &&
+        !signal?.aborted &&
+        !(error instanceof CancellationError) &&
+        !(error instanceof FailureThresholdExceededError)
+      ) {
+        this.completion.failures.push(classifySourceFailure(error));
+      }
+      if (
         error instanceof FailureThresholdExceededError ||
         error instanceof CancellationError
       ) {
@@ -1025,6 +1056,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
     this.pagesIndexed = 0;
     this.completedChildPageAttempts = 0;
     this.failedChildPages = 0;
+    this.completion = { reason: "queue-exhausted", outcomes: {}, failures: [] };
 
     // Check if this is a refresh operation with pre-populated queue
     const initialQueue = options.initialQueue || [];
@@ -1036,8 +1068,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
     let baseUrl = this.canonicalBaseUrl;
 
     // Initialize queue: Start with root URL or use items from initialQueue (refresh mode)
-    // The root URL is always processed (depth 0), but if it's in initialQueue, use that
-    // version to preserve etag/pageId for conditional fetching
+    // The root URL is always processed (depth 0), retaining its stored page identity.
     const queue: QueueItem[] = [];
     const normalizedRootUrl = normalizeUrl(
       options.url,
@@ -1066,7 +1097,7 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
 
     // The root goes first: stored pages at depth 0 wait for it to settle (see
     // `isStoredPageExcluded`), so it must start before any of them. A stored
-    // root keeps its etag and pageId for the conditional fetch.
+    // root keeps its pageId when its content is fetched again for discovery.
     const storedRootIndex = queue.findIndex(
       (item) =>
         normalizeUrl(item.url, this.getUrlNormalizerOptions(options)) ===
@@ -1078,6 +1109,9 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
       this.visited.add(normalizedRootUrl);
       queue.unshift({ url: options.url, depth: 0 } satisfies QueueItem);
     }
+    // Rediscover links even when the entry's validator says its own body is unchanged.
+    if (isRefreshMode && queue[0] && this.shouldRediscoverRoot(options))
+      queue[0] = { ...queue[0], etag: undefined };
     let settleStartPage = (): void => {};
     this.startPage = {
       urls: new Set(),
@@ -1190,11 +1224,28 @@ export abstract class BaseScraperStrategy implements ScraperStrategy {
     } catch (error) {
       items.abort(error);
       await Promise.allSettled(running.values());
+      this.completion.reason =
+        error instanceof CancellationError ? "cancelled" : "failed";
+      if (!(error instanceof CancellationError)) {
+        throw new ScrapeCompletionError(
+          error instanceof Error ? error : new Error("Scrape failed"),
+          this.completion,
+        );
+      }
       throw error;
     } finally {
       signal?.removeEventListener("abort", abortItems);
     }
     return {
+      completion: {
+        ...this.completion,
+        reason:
+          this.completion.failures.length > 0
+            ? "failed"
+            : queue.length > 0
+              ? "max-pages"
+              : "queue-exhausted",
+      },
       rejections: [...this.linkRejections.values()].sort((a, b) => b.count - a.count),
     };
   }

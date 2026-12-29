@@ -6,7 +6,7 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for the system design. [AGENTS.md](AGENT
 
 ## Setup
 
-1. Fork the repository and create a branch named `<type>/<issue>-<description>`, for example `feat/123-add-cache`.
+1. For this fork, synchronize `dev_dxshelley` with upstream and create a feature branch from it as described in [Fork workflow](#fork-workflow). Name feature branches `<type>/<issue>-<description>`, for example `feat/123-add-cache`.
 2. Use Node.js 22.14 or later (`.nvmrc`; with nvm, run `nvm use`). CI runs on Node.js 22. Later versions work too, because `better-sqlite3` ships Node-API binaries that do not depend on the Node version.
 3. Install dependencies with `npm ci`. Use `npm install` only when you change dependencies on purpose. Use npm 11.19 or later: older npm runs node-gyp for `better-sqlite3` on `npm ci` despite its prebuilt binary ([npm/cli#9837](https://github.com/npm/cli/issues/9837)), which needs Python and a C++ toolchain. Newer npm skips it because `allowScripts` denies it.
 4. Install Chromium for the browser tests: `npx playwright install chromium`.
@@ -31,7 +31,19 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 ## Pull Requests
 
-Open the pull request against `main` and describe what changes and why.
+Open custom feature pull requests against `dev_dxshelley` and describe what changes and why. Contributions sent to the original repository target its `main` branch.
+
+## Fork workflow
+
+This workflow applies to the DXShelley fork. `origin` points to `DXShelley/docs-mcp-server`; `upstream` points to `arabold/docs-mcp-server`, whose integration branch is `main`.
+
+1. Preserve uncommitted work, fetch upstream, and merge `upstream/main` into `dev_dxshelley`. The integration branch starts from upstream history and holds all custom changes.
+2. Create the feature branch from the synchronized `dev_dxshelley` and implement the feature there.
+3. Before integration, fetch upstream again and merge it into `dev_dxshelley`. Merge the updated `dev_dxshelley` into the feature branch, resolve conflicts, and pass the checks in [Before You Push](#before-you-push).
+4. Merge a validated feature into `dev_dxshelley` and build from that commit. An unfinished feature stays on its feature branch.
+5. Custom release tags use `V<upstream-major>.<upstream-minor>.<upstream-patch>.<revision>`, for example `V4.0.0.1`. Increment the revision for the same upstream base and restart it at `1` when that base changes. SemVer fields use the corresponding compatible version, for example `4.0.0-dxshelley.1`. Release records include the upstream version, upstream commit, custom commit, validation results and changes.
+
+The upstream release workflow below targets `main` and the original npm package. Custom branch integration and builds follow the fork workflow; publishing a fork release requires its own configured destination and compatible tag handling.
 
 ## Releases
 

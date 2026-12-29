@@ -111,6 +111,47 @@ export function createPipelineRouter(trpc: unknown) {
   const tt = trpc as typeof t;
   return tt.router({
     ping: tt.procedure.query(async () => ({ status: "ok", ts: Date.now() })),
+    configureRefresh: tt.procedure
+      .input(
+        z.object({
+          library: nonEmptyTrimmed,
+          version: z.string(),
+          mode: z.enum(["manual", "fixed", "tracking"]),
+          resume: z.boolean().optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return await ctx.pipeline.configureRefresh(
+            { library: input.library, version: input.version },
+            input.mode,
+            input.resume,
+          );
+        } catch (error) {
+          throw toEnqueueError(error);
+        }
+      }),
+    approveCollection: tt.procedure
+      .input(
+        z.object({
+          id: z.string().min(1),
+          fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          return {
+            jobId: await ctx.pipeline.approveCollection(input.id, input.fingerprint),
+          };
+        } catch (error) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              error instanceof Error ? error.message : "Candidate cannot be approved.",
+            cause: error,
+          });
+        }
+      }),
 
     enqueueScrapeJob: tt.procedure
       .input(enqueueScrapeInput)
@@ -172,6 +213,15 @@ export function createPipelineRouter(trpc: unknown) {
           return ctx.pipeline.getJob(input.id);
         },
       ),
+
+    getJobHistory: tt.procedure
+      .input(
+        z.object({
+          id: z.string().min(1),
+          after: z.number().int().nonnegative().safe().default(0),
+        }),
+      )
+      .query(async ({ ctx, input }) => ctx.pipeline.getJobHistory(input.id, input.after)),
 
     getJobs: tt.procedure
       .input(getJobsInput.optional())

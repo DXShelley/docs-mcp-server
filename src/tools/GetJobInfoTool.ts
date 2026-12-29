@@ -1,5 +1,5 @@
 import type { IPipeline } from "../pipeline/trpc/interfaces";
-import type { PipelineJobStatus } from "../pipeline/types";
+import type { PipelineJob, PipelineJobStatus } from "../pipeline/types";
 import type { VersionStatus } from "../store/types";
 import { ToolError, ValidationError } from "./errors";
 
@@ -9,12 +9,18 @@ import { ToolError, ValidationError } from "./errors";
 export interface GetJobInfoInput {
   /** The ID of the job to retrieve info for. */
   jobId: string;
+  /** Omit to read the first timeline page. */
+  after?: number;
 }
 
 /**
  * Simplified information about a pipeline job for external use.
  */
 export interface JobInfo {
+  activity?: PipelineJob["activity"];
+  quality?: PipelineJob["quality"];
+  candidateExpiresAt?: number;
+  automatic?: boolean;
   id: string;
   library: string;
   version: string | null;
@@ -37,6 +43,12 @@ export interface JobInfo {
   // Additional database fields
   updatedAt?: string;
   errorMessage?: string; // Database error message
+  /** Collection phase and remote budget; omitted by historical jobs. */
+  phase?: PipelineJob["phase"];
+  attempt?: PipelineJob["attempt"];
+  /** Local indexing checkpoints and sanitized connection or failure details. */
+  importProgress?: PipelineJob["importProgress"];
+  failure?: PipelineJob["failure"];
 }
 
 /**
@@ -44,6 +56,7 @@ export interface JobInfo {
  */
 export interface GetJobInfoToolResponse {
   job: JobInfo;
+  history: Awaited<ReturnType<IPipeline["getJobHistory"]>>;
 }
 
 /**
@@ -68,6 +81,14 @@ export class GetJobInfoTool {
    * @throws {ToolError} If the job is not found.
    */
   async execute(input: GetJobInfoInput): Promise<GetJobInfoToolResponse> {
+    if (
+      input.after !== undefined &&
+      (!Number.isSafeInteger(input.after) || input.after < 0)
+    )
+      throw new ValidationError(
+        "Timeline cursor must be a nonnegative safe integer.",
+        this.constructor.name,
+      );
     // Validate input
     if (!input.jobId || typeof input.jobId !== "string" || input.jobId.trim() === "") {
       throw new ValidationError(
@@ -85,6 +106,7 @@ export class GetJobInfoTool {
     // Transform the job into a simplified object using enhanced PipelineJob interface
     const jobInfo: JobInfo = {
       id: job.id,
+      activity: job.activity,
       library: job.library,
       version: job.version,
       status: job.status,
@@ -106,8 +128,18 @@ export class GetJobInfoTool {
           : undefined,
       updatedAt: job.updatedAt?.toISOString(),
       errorMessage: job.errorMessage ?? undefined,
+      phase: job.phase,
+      attempt: job.attempt,
+      importProgress: job.importProgress,
+      failure: job.failure,
+      quality: job.quality,
+      candidateExpiresAt: job.candidateExpiresAt,
+      automatic: job.automatic,
     };
 
-    return { job: jobInfo };
+    return {
+      job: jobInfo,
+      history: await this.pipeline.getJobHistory(job.id, input.after),
+    };
   }
 }
